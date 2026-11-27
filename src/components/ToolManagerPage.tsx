@@ -235,7 +235,7 @@ export function ToolManagerPage({ onOpenSettings }: Props) {
         status === "focused"
           ? { tone: "success", text: `已切换到正在运行的「${tool.name}」` }
           : status === "running"
-            ? { tone: "warning", text: `「${tool.name}」已在运行` }
+            ? { tone: "warning", text: `「${tool.name}」已在运行，请从任务栏或托盘切换到该工具` }
             : { tone: "success", text: `已启动「${tool.name}」` },
       );
     } catch (error) {
@@ -372,8 +372,15 @@ export function ToolManagerPage({ onOpenSettings }: Props) {
 
   async function launch(toolId: string) {
     try {
-      await tauri.toolLaunch(toolId);
-      setNotice(null);
+      const status = await tauri.toolLaunch(toolId);
+      const toolName = tools.find((tool) => tool.id === toolId)?.name ?? "工具";
+      setNotice(
+        status === "focused"
+          ? { tone: "success", text: `已切换到正在运行的「${toolName}」` }
+          : status === "running"
+            ? { tone: "warning", text: `「${toolName}」已在运行，请从任务栏或托盘切换到该工具` }
+            : null,
+      );
     } catch (error) {
       setNotice({ tone: "error", text: String(error) });
     }
@@ -466,7 +473,7 @@ export function ToolManagerPage({ onOpenSettings }: Props) {
 
       {!isElevated && (
         <div className="border-b border-warning/20 bg-warning/5 px-5 py-2 text-xs text-warning">
-          当前为普通权限,打开需要管理员的工具(如 Geek)时会弹 UAC。点击右上角「管理员重启」后,本会话内不再弹窗。
+          当前为普通权限，启动需要管理员的工具（如 Geek）时会弹 UAC。工具已在运行时优先切换到已有窗口。点击右上角「管理员重启」后，本会话内启动此类工具不再弹窗。
         </div>
       )}
 

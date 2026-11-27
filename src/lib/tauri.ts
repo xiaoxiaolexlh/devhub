@@ -1009,7 +1009,8 @@ export const tauri = {
     invoke<ToolProcessInfo[]>("tool_running_processes", { toolId }),
   toolUpdate: (toolId: string, closeRunning = false) =>
     invoke<ToolListItem>("tool_update", { toolId, closeRunning }),
-  toolLaunch: (toolId: string) => invoke<void>("tool_launch", { toolId }),
+  toolLaunch: (toolId: string) =>
+    invoke<"launched" | "focused" | "running">("tool_launch", { toolId }),
   toolOpenDir: (toolId: string) => invoke<void>("tool_open_dir", { toolId }),
   toolIsElevated: () => invoke<boolean>("tool_is_elevated"),
   toolRestartElevated: () => invoke<boolean>("tool_restart_elevated"),

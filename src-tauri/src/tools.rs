@@ -12,6 +12,7 @@ use state::{ToolState, ToolsState};
 mod runtime;
 use runtime::ToolProcessInfo;
 mod install;
+mod launch;
 
 // ===== 内置工具注册表 =====
 
@@ -551,7 +552,7 @@ fn require_tool_stopped(install_dir: &Path) -> Result<(), ToolInstallError> {
 }
 
 #[tauri::command]
-pub async fn tool_launch(tool_id: String) -> Result<(), String> {
+pub async fn tool_launch(tool_id: String) -> Result<String, String> {
     find_managed_spec(&tool_id)?;
     let state = load_state()?;
     let st = state
@@ -565,29 +566,9 @@ pub async fn tool_launch(tool_id: String) -> Result<(), String> {
     if !Path::new(&path).exists() {
         return Err(format!("可执行文件不存在: {path}"));
     }
-    spawn_exe(&path)
-}
-
-/// 启动 exe;工作目录设为 exe 所在目录(便携程序常依赖相对路径的运行库/配置)。
-/// 目标程序清单要求管理员权限(Windows os error 740)时,回退用 runas 触发 UAC 提升。
-fn spawn_exe(path: &str) -> Result<(), String> {
-    use std::process::Command;
-    let mut cmd = Command::new(path);
-    if let Some(parent) = Path::new(path).parent() {
-        if !parent.as_os_str().is_empty() {
-            cmd.current_dir(parent);
-        }
-    }
-    match cmd.spawn() {
-        Ok(_) => Ok(()),
-        Err(e) => {
-            #[cfg(windows)]
-            if e.raw_os_error() == Some(740) {
-                return shell_execute_runas(path, "");
-            }
-            Err(format!("启动失败: {e}"))
-        }
-    }
+    tauri::async_runtime::spawn_blocking(move || launch::open_exe(&path))
+        .await
+        .map_err(|error| format!("打开工具失败: {error}"))?
 }
 
 #[tauri::command]
@@ -710,7 +691,7 @@ pub async fn tool_open_dir(tool_id: String) -> Result<(), String> {
 /// - 已运行但找不到可聚焦窗口(托盘常驻/无窗口程序)→ 返回 "running",不再启动第二个;
 /// - 全新启动 → 返回 "launched"。
 #[tauri::command]
-pub fn custom_tool_open(exe_path: String) -> Result<String, String> {
+pub async fn custom_tool_open(exe_path: String) -> Result<String, String> {
     let path = if cfg!(windows) {
         exe_path.replace('/', "\\")
     } else {
@@ -723,19 +704,9 @@ pub fn custom_tool_open(exe_path: String) -> Result<String, String> {
         return Err(format!("文件不存在,可能已被移动或删除: {path}"));
     }
 
-    #[cfg(windows)]
-    {
-        if let Some(pid) = find_running_pid_by_exe(&path) {
-            return if focus_window_by_pid(pid) {
-                Ok("focused".into())
-            } else {
-                Ok("running".into())
-            };
-        }
-    }
-
-    spawn_exe(&path)?;
-    Ok("launched".into())
+    tauri::async_runtime::spawn_blocking(move || launch::open_exe(&path))
+        .await
+        .map_err(|error| format!("打开工具失败: {error}"))?
 }
 
 /// 打开自定义 exe 所在目录。
@@ -753,80 +724,6 @@ pub fn custom_tool_open_dir(exe_path: String) -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("打开目录失败: {e}"))?;
     Ok(())
-}
-
-/// exe 路径归一化用于比较:统一反斜杠 + 小写(Windows 路径大小写不敏感)。
-#[cfg(windows)]
-fn normalize_exe_key(p: &str) -> String {
-    p.replace('/', "\\").to_lowercase()
-}
-
-/// 按 exe 完整路径查找正在运行的进程 PID(取第一个命中的)。
-#[cfg(windows)]
-fn find_running_pid_by_exe(target: &str) -> Option<u32> {
-    use sysinfo::{ProcessesToUpdate, System};
-    let want = normalize_exe_key(target);
-    let mut sys = System::new();
-    sys.refresh_processes(ProcessesToUpdate::All, true);
-    for (pid, process) in sys.processes() {
-        if let Some(exe) = process.exe() {
-            if normalize_exe_key(&exe.to_string_lossy()) == want {
-                return Some(pid.as_u32());
-            }
-        }
-    }
-    None
-}
-
-/// 枚举顶层窗口,找到属于该 PID 的可见主窗口(无 owner)并切到前台。
-/// 找到并尝试聚焦返回 true;该进程没有可聚焦的顶层窗口返回 false。
-#[cfg(windows)]
-fn focus_window_by_pid(pid: u32) -> bool {
-    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, EnumWindows, GetWindow, GetWindowThreadProcessId, IsWindowVisible,
-        SetForegroundWindow, ShowWindow, GW_OWNER, SW_RESTORE,
-    };
-
-    struct Search {
-        pid: u32,
-        hwnd: HWND,
-    }
-
-    unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        let search = &mut *(lparam as *mut Search);
-        // 只认可见的顶层窗口(无 owner),跳过工具窗口/隐藏窗口。
-        if IsWindowVisible(hwnd) == 0 {
-            return 1;
-        }
-        if !GetWindow(hwnd, GW_OWNER).is_null() {
-            return 1;
-        }
-        let mut window_pid: u32 = 0;
-        GetWindowThreadProcessId(hwnd, &mut window_pid);
-        if window_pid == search.pid {
-            search.hwnd = hwnd;
-            return 0;
-        }
-        1
-    }
-
-    let mut search = Search {
-        pid,
-        hwnd: std::ptr::null_mut(),
-    };
-    unsafe {
-        EnumWindows(Some(callback), &mut search as *mut Search as LPARAM);
-        if search.hwnd.is_null() {
-            return false;
-        }
-        ShowWindow(search.hwnd, SW_RESTORE);
-        BringWindowToTop(search.hwnd);
-        // SetForegroundWindow 可能被系统前台锁定策略拒绝,但窗口已还原/置顶,
-        // 视为已定位到实例。
-        SetForegroundWindow(search.hwnd);
-    }
-    true
 }
 
 // ===== 内部实现 =====

@@ -42,7 +42,7 @@ function pageHandlers(api, initialTools = [], openUrl = async () => {}, confirm 
   const pageUrl = new URL("../src/components/ToolManagerPage.tsx", import.meta.url);
   const source = ts.createSourceFile("ToolManagerPage.tsx", fs.readFileSync(pageUrl, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const page = source.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "ToolManagerPage");
-  const names = new Set(["load", "checkUpdates", "mergeItem", "install", "openHomepage"]);
+  const names = new Set(["load", "checkUpdates", "mergeItem", "install", "openHomepage", "launch", "openCustom"]);
   const handlers = page.body.statements.filter((node) => ts.isFunctionDeclaration(node) && names.has(node.name?.text));
   assert.equal(handlers.length, names.size);
   const printer = ts.createPrinter();
@@ -59,12 +59,45 @@ function pageHandlers(api, initialTools = [], openUrl = async () => {}, confirm 
   const run = new Function("tauri", "toolStateErrorMessage", "toolInstallErrorMessage", "updateToolSafely", "bindings", "openUrl", "confirm", `
     const { ${Object.keys(bindings).join(", ")} } = bindings;
     ${handlersJs}
-    return { load, checkUpdates, install, openHomepage };
+    return { load, checkUpdates, install, openHomepage, launch, openCustom };
   `)(api, toolStateErrorMessage, toolInstallErrorMessage, updateToolSafely, bindings, openUrl, confirm);
   return { ...run, state };
 }
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+test("opening a running tool reports focus or the taskbar/tray fallback without retrying", async () => {
+  for (const custom of [false, true]) {
+    for (const status of ["focused", "running"]) {
+      const calls = [];
+      const tool = { id: "geek", name: "Geek", exe_path: "D:/tools/geek.exe" };
+      const page = pageHandlers({
+        toolLaunch: async (id) => { calls.push(id); return status; },
+        customToolOpen: async (path) => { calls.push(path); return status; },
+      }, [tool]);
+      if (custom) await page.openCustom(tool);
+      else await page.launch(tool.id);
+      assert.deepEqual(calls, [custom ? tool.exe_path : tool.id]);
+      assert.equal(page.state.notice.tone, status === "focused" ? "success" : "warning");
+      assert.match(page.state.notice.text, /Geek/);
+      assert.match(page.state.notice.text, status === "focused" ? /已切换/ : /任务栏或托盘/);
+      assert.doesNotMatch(page.state.notice.text, /已启动/);
+    }
+  }
+});
+
+test("a fresh launch clears the previous notice and a canceled UAC is surfaced", async () => {
+  let fail = false;
+  const page = pageHandlers({
+    toolLaunch: async () => { if (fail) throw "UAC canceled"; return "launched"; },
+  }, [{ id: "geek", name: "Geek" }]);
+  page.state.notice = { tone: "warning", text: "old notice" };
+  await page.launch("geek");
+  assert.equal(page.state.notice, null);
+  fail = true;
+  await page.launch("geek");
+  assert.deepEqual(page.state.notice, { tone: "error", text: "UAC canceled" });
+});
 
 test("a broken config shows its error and clears stale tool actions instead of starting checks", async () => {
   let checks = 0;
