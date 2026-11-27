@@ -314,6 +314,25 @@ fn registry() -> Vec<ToolSpec> {
             homepage: "https://nyaterm.app".into(),
         },
         ToolSpec {
+            id: "winshun".into(),
+            name: "Win顺 (WinShun)".into(),
+            group: "system".into(),
+            description: "免费开源的 Windows 文件搜索和快速启动器,支持拼音搜索、文件内容搜索与剪贴板历史,Windows 10/11 x64 便携版。".into(),
+            download_url:
+                "https://github.com/LingCore/WinShun/releases/download/{tag}/WinShun-{version}-x64-portable.zip"
+                    .into(),
+            update_url: "https://github.com/LingCore/WinShun/releases/latest".into(),
+            fallback_page_url: String::new(),
+            version_source: VersionSource::RedirectTag,
+            exe_entry: "WinShun.exe".into(),
+            // Qt 运行库、插件及 data/ 便携模式目录需完整解压;更新时保留用户数据。
+            extra_entries: vec![],
+            extract_all: true,
+            raw_exe: false,
+            preserved_dirs: &["data"],
+            homepage: "https://github.com/LingCore/WinShun".into(),
+        },
+        ToolSpec {
             id: "tbtool".into(),
             name: "图吧工具箱".into(),
             group: "system".into(),
