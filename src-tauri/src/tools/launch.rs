@@ -1,4 +1,23 @@
+use super::runtime;
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+/// A start can wait on a UAC prompt, and a new process may take a moment to
+/// show its window. Repeated clicks in that time must not start it again.
+const STARTUP_GRACE: Duration = Duration::from_secs(10);
+
+enum Launch {
+    Pending,
+    Started(Instant),
+}
+
+static LAUNCHES: LazyLock<Mutex<HashMap<String, Launch>>> = LazyLock::new(Default::default);
+
+fn launches() -> MutexGuard<'static, HashMap<String, Launch>> {
+    LAUNCHES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// Both managed and custom tools must reuse an existing instance before asking
 /// Windows to start an executable (which can prompt for elevation).
@@ -10,20 +29,59 @@ fn open_exe_with(
     path: &str,
     spawn: impl FnOnce(&str) -> Result<(), String>,
 ) -> Result<String, String> {
+    let key = runtime::path_key(Path::new(path));
     #[cfg(windows)]
     {
-        let pids = running_pids(path);
-        if !pids.is_empty() {
-            return Ok(if focus_window(&pids) {
-                "focused"
-            } else {
-                "running"
-            }
-            .into());
+        let pids: Vec<u32> = runtime::exe_processes(Path::new(path))
+            .iter()
+            .map(|process| process.pid)
+            .collect();
+        if let Some(status) = reuse_running(&pids, &key) {
+            return Ok(status.into());
         }
     }
-    spawn(path)?;
-    Ok("launched".into())
+    {
+        let mut launches = launches();
+        launches.retain(|_, launch| match launch {
+            Launch::Pending => true,
+            Launch::Started(at) => at.elapsed() < STARTUP_GRACE,
+        });
+        if matches!(launches.get(&key), Some(Launch::Pending)) {
+            return Ok("launching".into());
+        }
+        launches.insert(key.clone(), Launch::Pending);
+    }
+    let result = spawn(path);
+    let mut launches = launches();
+    match result {
+        Ok(()) => {
+            launches.insert(key, Launch::Started(Instant::now()));
+            Ok("launched".into())
+        }
+        Err(error) => {
+            launches.remove(&key);
+            Err(error)
+        }
+    }
+}
+
+#[cfg(windows)]
+fn reuse_running(pids: &[u32], key: &str) -> Option<&'static str> {
+    if pids.is_empty() {
+        return None;
+    }
+    let starting = match launches().get(key) {
+        Some(Launch::Pending) => true,
+        Some(Launch::Started(at)) => at.elapsed() < STARTUP_GRACE,
+        None => false,
+    };
+    Some(if focus_window(pids) {
+        "focused"
+    } else if starting {
+        "launching"
+    } else {
+        "running"
+    })
 }
 
 fn spawn_exe(path: &str) -> Result<(), String> {
@@ -37,77 +95,32 @@ fn spawn_exe(path: &str) -> Result<(), String> {
         Ok(_) => Ok(()),
         Err(error) => {
             #[cfg(windows)]
-            if error.raw_os_error() == Some(740) {
-                return super::shell_execute_runas(path, "");
+            if error.raw_os_error()
+                == Some(windows_sys::Win32::Foundation::ERROR_ELEVATION_REQUIRED as i32)
+            {
+                return super::shell_execute_runas(path).map_err(|error| {
+                    if super::uac_cancelled(&error) {
+                        "已取消管理员授权，工具未启动".to_string()
+                    } else {
+                        format!("以管理员身份启动失败: {error}")
+                    }
+                });
             }
             Err(format!("启动失败: {error}"))
         }
     }
 }
 
-#[cfg(windows)]
-fn path_key(path: &str) -> String {
-    let resolved = Path::new(path)
-        .canonicalize()
-        .unwrap_or_else(|_| path.into());
-    normalize_path_key(&resolved.to_string_lossy())
-}
-
-#[cfg(windows)]
-fn normalize_path_key(path: &str) -> String {
-    let key = path.replace('/', "\\").to_lowercase();
-    if let Some(unc) = key.strip_prefix("\\\\?\\unc\\") {
-        format!("\\\\{unc}")
-    } else {
-        key.strip_prefix("\\\\?\\").unwrap_or(&key).to_string()
-    }
-}
-
-/// Limited query access allows a normal DevHub process to identify elevated
-/// tools without requesting VM_READ access or elevating DevHub itself.
-#[cfg(windows)]
-fn process_exe(pid: u32) -> Option<String> {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if handle.is_null() {
-            return None;
-        }
-        let mut buffer = vec![0u16; 32768];
-        let mut length = buffer.len() as u32;
-        let ok = QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut length);
-        CloseHandle(handle);
-        (ok != 0).then(|| String::from_utf16_lossy(&buffer[..length as usize]))
-    }
-}
-
-#[cfg(windows)]
-fn running_pids(path: &str) -> Vec<u32> {
-    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let wanted = path_key(path);
-    let mut system = System::new();
-    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::new());
-    system
-        .processes()
-        .keys()
-        .filter_map(|pid| {
-            let pid = pid.as_u32();
-            process_exe(pid)
-                .filter(|exe| path_key(exe) == wanted)
-                .map(|_| pid)
-        })
-        .collect()
-}
-
+/// Bring an existing tool window to the front. Returns true only when one of
+/// the tool's windows really ended up restored and in the foreground.
 #[cfg(windows)]
 fn focus_window(pids: &[u32]) -> bool {
     use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetForegroundWindow, GetWindow, GetWindowThreadProcessId, IsIconic,
-        IsWindowVisible, SetForegroundWindow, ShowWindowAsync, GW_OWNER, SW_RESTORE,
+        EnumWindows, GetAncestor, GetForegroundWindow, GetWindow, GetWindowLongW,
+        GetWindowThreadProcessId, IsHungAppWindow, IsIconic, IsWindowVisible,
+        SetForegroundWindow, ShowWindowAsync, SwitchToThisWindow, GA_ROOTOWNER, GWL_EXSTYLE,
+        GW_OWNER, SW_RESTORE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
     };
     struct Search<'a> {
         pids: &'a [u32],
@@ -115,7 +128,12 @@ fn focus_window(pids: &[u32]) -> bool {
     }
     unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let search = &mut *(lparam as *mut Search<'_>);
-        if IsWindowVisible(hwnd) == 0 || !GetWindow(hwnd, GW_OWNER).is_null() {
+        // Same candidates as the taskbar: visible, unowned, not a tool window.
+        let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        if IsWindowVisible(hwnd) == 0
+            || !GetWindow(hwnd, GW_OWNER).is_null()
+            || (ex_style & WS_EX_TOOLWINDOW != 0 && ex_style & WS_EX_APPWINDOW == 0)
+        {
             return 1;
         }
         let mut pid = 0;
@@ -132,46 +150,43 @@ fn focus_window(pids: &[u32]) -> bool {
     };
     unsafe {
         EnumWindows(Some(callback), &mut search as *mut Search<'_> as LPARAM);
-        if search.hwnd.is_null() {
+        let hwnd = search.hwnd;
+        // Never block on a frozen tool; report it as running instead.
+        if hwnd.is_null() || IsHungAppWindow(hwnd) != 0 {
             return false;
         }
-        if IsIconic(search.hwnd) != 0 {
-            // Do not block on another application's UI thread or restore a
-            // maximized window to normal size when it is already visible.
-            ShowWindowAsync(search.hwnd, SW_RESTORE);
+        // Only restore a minimized window; a visible maximized one keeps its size.
+        let restored = IsIconic(hwnd) == 0 || ShowWindowAsync(hwnd, SW_RESTORE) != 0;
+        if !restored || SetForegroundWindow(hwnd) == 0 {
+            // UIPI denies ShowWindow* (ERROR_ACCESS_DENIED) on an elevated tool's
+            // window when DevHub is not elevated. The task-switch entry point used
+            // by the shell still restores and activates it.
+            SwitchToThisWindow(hwnd, 1);
         }
-        SetForegroundWindow(search.hwnd) != 0 || GetForegroundWindow() == search.hwnd
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            let foreground = GetForegroundWindow();
+            let mut pid = 0;
+            if !foreground.is_null() {
+                GetWindowThreadProcessId(foreground, &mut pid);
+            }
+            if IsIconic(hwnd) == 0
+                && (pids.contains(&pid) || GetAncestor(foreground, GA_ROOTOWNER) == hwnd)
+            {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }
 
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
-
-    #[test]
-    fn paths_match_across_case_separators_and_extended_prefixes() {
-        assert_eq!(
-            normalize_path_key(r"\\?\D:\tools\Geek.exe"),
-            normalize_path_key("d:/tools/geek.exe")
-        );
-        assert_eq!(
-            normalize_path_key(r"\\?\UNC\server\share\app.exe"),
-            normalize_path_key(r"\\server\share\app.exe")
-        );
-        assert_ne!(
-            normalize_path_key("D:/one/geek.exe"),
-            normalize_path_key("D:/two/geek.exe")
-        );
-    }
-
-    #[test]
-    fn limited_query_finds_the_actual_executable() {
-        let exe = std::env::current_exe().unwrap();
-        let queried = process_exe(std::process::id()).unwrap();
-        assert_eq!(path_key(&queried), path_key(&exe.to_string_lossy()));
-        assert!(running_pids(&exe.to_string_lossy()).contains(&std::process::id()));
-        assert!(process_exe(0).is_none());
-    }
+    use std::sync::mpsc;
 
     #[test]
     fn an_existing_process_never_reaches_the_spawn_or_uac_branch() {
@@ -204,5 +219,52 @@ mod tests {
             open_exe_with(&path, |_| Err("UAC canceled".into())).unwrap_err(),
             "UAC canceled"
         );
+    }
+
+    #[test]
+    fn a_start_waiting_for_uac_is_never_repeated() {
+        let exe = std::env::current_exe()
+            .unwrap()
+            .with_extension("pending-uac.exe");
+        let path = exe.to_string_lossy().to_string();
+        let (entered, wait_entered) = mpsc::channel();
+        let (release, wait_release) = mpsc::channel::<()>();
+        let first = {
+            let path = path.clone();
+            std::thread::spawn(move || {
+                open_exe_with(&path, move |_| {
+                    entered.send(()).unwrap();
+                    wait_release.recv().unwrap();
+                    Ok(())
+                })
+            })
+        };
+        wait_entered.recv().unwrap();
+        assert_eq!(
+            open_exe_with(&path, |_| panic!("a pending start must not be repeated")).unwrap(),
+            "launching"
+        );
+        release.send(()).unwrap();
+        assert_eq!(first.join().unwrap().unwrap(), "launched");
+        // A failed or finished start never blocks the next real attempt.
+        assert_eq!(
+            open_exe_with(&path, |_| Err("UAC canceled".into())).unwrap_err(),
+            "UAC canceled"
+        );
+    }
+
+    #[test]
+    fn a_running_tool_without_a_window_is_only_starting_right_after_launch() {
+        // The System process (PID 4) is running but never owns a window.
+        let windowless = [4];
+        assert_eq!(reuse_running(&[], "test:none"), None);
+        assert_eq!(reuse_running(&windowless, "test:never-started"), Some("running"));
+        launches().insert("test:just-started".into(), Launch::Started(Instant::now()));
+        assert_eq!(reuse_running(&windowless, "test:just-started"), Some("launching"));
+        launches().insert(
+            "test:long-ago".into(),
+            Launch::Started(Instant::now() - STARTUP_GRACE),
+        );
+        assert_eq!(reuse_running(&windowless, "test:long-ago"), Some("running"));
     }
 }

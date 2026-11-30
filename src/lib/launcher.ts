@@ -1,6 +1,7 @@
 import type { LauncherCatalogTool, LauncherStatus } from "@/lib/tauri";
 import type { ComponentType } from "react";
 import { tauri } from "@/lib/tauri";
+import { toolOpenNotice } from "@/lib/toolErrors";
 import { APP_MODES } from "@/lib/modes";
 import type { AppMode } from "@/stores/app";
 import { AppWindow, Settings } from "lucide-react";
@@ -113,8 +114,9 @@ export function rememberLauncherEntry(history: LauncherHistory, id: string): Lau
 export async function activateLauncherEntry(entry: LauncherEntry, openMode: (mode: AppMode, toolId?: string) => Promise<void>) {
   if (entry.kind === "mode") { await openMode(entry.mode!); return; }
   if (!entry.available) { await openMode("tool-manager", entry.id); return; }
-  if (entry.kind === "custom") await tauri.customToolOpen(entry.exePath!);
-  else await tauri.toolLaunch(entry.toolId!);
+  const status = entry.kind === "custom" ? await tauri.customToolOpen(entry.exePath!) : await tauri.toolLaunch(entry.toolId!);
+  // Closing the panel would leave no sign that the existing window could not be shown.
+  if (status === "running") throw toolOpenNotice(entry.title, status)!.text;
 }
 
 export function launcherStatusMessage(status: LauncherStatus, enabled: boolean): string {

@@ -12,7 +12,7 @@ const { outputText } = ts.transpileModule(fs.readFileSync(url, "utf8"), {
 });
 const exports = {};
 new Function("require", "exports", outputText)(createRequire(url), exports);
-const { toolStateErrorMessage, toolInstallErrorMessage } = exports;
+const { toolStateErrorMessage, toolInstallErrorMessage, toolOpenNotice } = exports;
 const updateCode = ts.transpileModule(fs.readFileSync(new URL("../src/lib/toolUpdate.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText;
@@ -56,19 +56,20 @@ function pageHandlers(api, initialTools = [], openUrl = async () => {}, confirm 
       state[key] = typeof value === "function" ? value(state[key]) : value;
     };
   }
-  const run = new Function("tauri", "toolStateErrorMessage", "toolInstallErrorMessage", "updateToolSafely", "bindings", "openUrl", "confirm", `
+  const run = new Function("tauri", "toolStateErrorMessage", "toolInstallErrorMessage", "toolOpenNotice", "updateToolSafely", "bindings", "openUrl", "confirm", `
     const { ${Object.keys(bindings).join(", ")} } = bindings;
     ${handlersJs}
     return { load, checkUpdates, install, openHomepage, launch, openCustom };
-  `)(api, toolStateErrorMessage, toolInstallErrorMessage, updateToolSafely, bindings, openUrl, confirm);
+  `)(api, toolStateErrorMessage, toolInstallErrorMessage, toolOpenNotice, updateToolSafely, bindings, openUrl, confirm);
   return { ...run, state };
 }
 
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
-test("opening a running tool reports focus or the taskbar/tray fallback without retrying", async () => {
+test("opening a running tool reports focus, a pending start or the taskbar/tray fallback without retrying", async () => {
+  const expected = { focused: /已切换/, launching: /正在启动/, running: /任务栏或托盘/ };
   for (const custom of [false, true]) {
-    for (const status of ["focused", "running"]) {
+    for (const status of Object.keys(expected)) {
       const calls = [];
       const tool = { id: "geek", name: "Geek", exe_path: "D:/tools/geek.exe" };
       const page = pageHandlers({
@@ -80,7 +81,7 @@ test("opening a running tool reports focus or the taskbar/tray fallback without 
       assert.deepEqual(calls, [custom ? tool.exe_path : tool.id]);
       assert.equal(page.state.notice.tone, status === "focused" ? "success" : "warning");
       assert.match(page.state.notice.text, /Geek/);
-      assert.match(page.state.notice.text, status === "focused" ? /已切换/ : /任务栏或托盘/);
+      assert.match(page.state.notice.text, expected[status]);
       assert.doesNotMatch(page.state.notice.text, /已启动/);
     }
   }

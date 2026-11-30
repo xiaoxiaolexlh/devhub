@@ -687,6 +687,13 @@ export interface ToolProcessInfo {
   exePath: string;
 }
 
+/**
+ * Result of opening a tool: newly started, switched to its window, still
+ * starting (UAC prompt or window not shown yet), or running without a window
+ * DevHub could bring forward (tray only, hung).
+ */
+export type ToolOpenStatus = "launched" | "focused" | "launching" | "running";
+
 export interface ToolListItem {
   id: string;
   name: string;
@@ -1010,13 +1017,12 @@ export const tauri = {
   toolUpdate: (toolId: string, closeRunning = false) =>
     invoke<ToolListItem>("tool_update", { toolId, closeRunning }),
   toolLaunch: (toolId: string) =>
-    invoke<"launched" | "focused" | "running">("tool_launch", { toolId }),
+    invoke<ToolOpenStatus>("tool_launch", { toolId }),
   toolOpenDir: (toolId: string) => invoke<void>("tool_open_dir", { toolId }),
   toolIsElevated: () => invoke<boolean>("tool_is_elevated"),
   toolRestartElevated: () => invoke<boolean>("tool_restart_elevated"),
-  /** Returns "launched" | "focused" | "running". */
   customToolOpen: (exePath: string) =>
-    invoke<"launched" | "focused" | "running">("custom_tool_open", {
+    invoke<ToolOpenStatus>("custom_tool_open", {
       exePath,
     }),
   customToolOpenDir: (exePath: string) =>

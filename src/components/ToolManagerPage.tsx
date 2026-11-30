@@ -21,7 +21,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { AppHeader } from "@/components/AppHeader";
 import { cn } from "@/lib/utils";
-import { toolInstallErrorMessage, toolStateErrorMessage } from "@/lib/toolErrors";
+import { toolInstallErrorMessage, toolOpenNotice, toolStateErrorMessage } from "@/lib/toolErrors";
 import { updateToolSafely } from "@/lib/toolUpdate";
 import {
   tauri,
@@ -232,11 +232,7 @@ export function ToolManagerPage({ onOpenSettings }: Props) {
     try {
       const status = await tauri.customToolOpen(tool.exe_path);
       setNotice(
-        status === "focused"
-          ? { tone: "success", text: `已切换到正在运行的「${tool.name}」` }
-          : status === "running"
-            ? { tone: "warning", text: `「${tool.name}」已在运行，请从任务栏或托盘切换到该工具` }
-            : { tone: "success", text: `已启动「${tool.name}」` },
+        toolOpenNotice(tool.name, status) ?? { tone: "success", text: `已启动「${tool.name}」` },
       );
     } catch (error) {
       setNotice({ tone: "error", text: String(error) });
@@ -374,13 +370,7 @@ export function ToolManagerPage({ onOpenSettings }: Props) {
     try {
       const status = await tauri.toolLaunch(toolId);
       const toolName = tools.find((tool) => tool.id === toolId)?.name ?? "工具";
-      setNotice(
-        status === "focused"
-          ? { tone: "success", text: `已切换到正在运行的「${toolName}」` }
-          : status === "running"
-            ? { tone: "warning", text: `「${toolName}」已在运行，请从任务栏或托盘切换到该工具` }
-            : null,
-      );
+      setNotice(toolOpenNotice(toolName, status));
     } catch (error) {
       setNotice({ tone: "error", text: String(error) });
     }
@@ -512,6 +502,7 @@ export function ToolManagerPage({ onOpenSettings }: Props) {
             <CustomToolsSection
               tools={customTools}
               dropActive={dropActive}
+              elevated={isElevated}
               onAdd={() => void pickCustomTool()}
               onOpen={(t) => void openCustom(t)}
               onOpenDir={(t) => void openCustomDir(t)}
@@ -756,6 +747,8 @@ function GroupTab({ label, count, active, onClick }: GroupTabProps) {
 interface CustomToolsSectionProps {
   tools: CustomTool[];
   dropActive: boolean;
+  /** DevHub runs as administrator, so Explorer cannot drop files into it. */
+  elevated: boolean;
   onAdd: () => void;
   onOpen: (tool: CustomTool) => void;
   onOpenDir: (tool: CustomTool) => void;
@@ -767,17 +760,22 @@ function CustomToolsSection({
   tools,
   dropActive,
   onAdd,
+  elevated,
   onOpen,
   onOpenDir,
   onRename,
   onRemove,
 }: CustomToolsSectionProps) {
+  // Windows blocks drag and drop from the non-elevated Explorer into an elevated window.
+  const dropHint = elevated
+    ? "管理员模式下 Windows 不允许从资源管理器拖入，请点击右上角「添加」"
+    : "把 exe 文件拖到这里,或点击右上角「添加」";
   return (
     <main className="relative flex-1 overflow-auto p-8">
       <div className="mx-auto flex max-w-3xl flex-col gap-5">
         <div className="flex items-center justify-between">
           <p className="text-xs text-fg-muted">
-            拖入或添加本机 .exe,快捷打开;已在运行时切换到已打开的窗口。仅登记快捷方式,不复制程序文件。
+            {elevated ? "添加" : "拖入或添加"}本机 .exe,快捷打开;已在运行时切换到已打开的窗口。仅登记快捷方式,不复制程序文件。
           </p>
           <Button variant="primary" size="sm" onClick={onAdd}>
             <Plus className="h-3.5 w-3.5" />
@@ -788,7 +786,7 @@ function CustomToolsSection({
         {tools.length === 0 ? (
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border py-16 text-center text-sm text-fg-muted">
             <AppWindow className="h-8 w-8 opacity-50" />
-            <div>把 exe 文件拖到这里,或点击右上角「添加」</div>
+            <div>{dropHint}</div>
           </div>
         ) : (
           tools.map((tool) => (

@@ -183,6 +183,16 @@ test("native launch errors propagate so the panel can remain open", async () => 
   await assert.rejects(helper.activateLauncherEntry(entry(), openMode), /UAC cancelled/);
   api.toolLaunch = old;
 });
+test("a running tool whose window cannot be shown keeps the panel open with the reason", async () => {
+  const old = api.toolLaunch;
+  for (const status of ["launched", "focused", "launching"]) {
+    api.toolLaunch = async () => status;
+    await helper.activateLauncherEntry(entry(), openMode);
+  }
+  api.toolLaunch = async () => "running";
+  await assert.rejects(helper.activateLauncherEntry(entry(), openMode), (error) => /Everything/.test(error) && /任务栏或托盘/.test(error));
+  api.toolLaunch = old;
+});
 test("catalog refreshes replace renamed, removed and invalid tool entries", () => {
   const before = helper.buildLauncherEntries([tool()]);
   const after = helper.buildLauncherEntries([tool({ name: "Renamed", exePath: "new.exe", available: false })]);

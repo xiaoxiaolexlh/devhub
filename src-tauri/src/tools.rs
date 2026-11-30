@@ -90,7 +90,7 @@ fn registry() -> Vec<ToolSpec> {
             id: "geek".into(),
             name: "Geek Uninstaller".into(),
             group: "system".into(),
-            description: "便携版,下载后存放在本应用数据目录,双击卡片即可打开。".into(),
+            description: "便携版,下载后存放在本应用数据目录。".into(),
             download_url: "https://geekuninstaller.com/geek.zip".into(),
             update_url: "https://geekuninstaller.com/update.txt".into(),
             fallback_page_url: String::new(),
@@ -106,7 +106,7 @@ fn registry() -> Vec<ToolSpec> {
             id: "everything".into(),
             name: "Everything".into(),
             group: "system".into(),
-            description: "1.4 稳定便携版(x64 多语言),下载后存放在本应用数据目录,双击卡片即可打开。"
+            description: "1.4 稳定便携版(x64 多语言),下载后存放在本应用数据目录。"
                 .into(),
             // 无版本号入口,302 到当前稳定 x64 多语言便携包,例如 Everything-1.4.1.1032.x64.zip
             download_url: "https://www.voidtools.com/Everything.x64.zip".into(),
@@ -214,7 +214,7 @@ fn registry() -> Vec<ToolSpec> {
             id: "notepad--".into(),
             name: "Notepad--".into(),
             group: "editor".into(),
-            description: "轻量开源文本编辑器(类 Notepad++,支持多标签、列编辑、文件搜索、Lua 插件),Windows 10 x64 便携版,下载后存放在本应用数据目录,双击卡片即可打开。"
+            description: "轻量开源文本编辑器(类 Notepad++,支持多标签、列编辑、文件搜索、Lua 插件),Windows 10 x64 便携版,下载后存放在本应用数据目录。"
                 .into(),
             // RedirectTag: releases/latest 302 到 .../releases/tag/<tag>,
             // 用真实 tag + 版本拼装带版本号的便携包地址(tag 命名规律变化不影响更新)
@@ -236,7 +236,7 @@ fn registry() -> Vec<ToolSpec> {
             id: "hiddify".into(),
             name: "Hiddify".into(),
             group: "system".into(),
-            description: "基于 sing-box 的多平台代理客户端(自动选点、TUN 模式、订阅管理,广告免费开源),Windows x64 便携版,下载后存放在本应用数据目录,双击卡片即可打开。".into(),
+            description: "基于 sing-box 的多平台代理客户端(自动选点、TUN 模式、订阅管理,广告免费开源),Windows x64 便携版,下载后存放在本应用数据目录。".into(),
             // RedirectTag: releases/latest 302 到 .../releases/tag/<tag>,
             // 便携包文件名固定(不含版本号),用真实 tag 拼装下载地址(tag 命名变化不影响更新)。
             // 注意: 上游从 v4.x 起 .zip 发布物实际是 tar 归档,解压按魔数自动识别 zip/tar
@@ -278,7 +278,7 @@ fn registry() -> Vec<ToolSpec> {
             id: "argus".into(),
             name: "Argus".into(),
             group: "system".into(),
-            description: "现代 Windows 任务管理器(进程、性能、服务、启动项、网络连接与 7 天历史回溯,Rust + Tauri 构建,无需管理员即可查看全部进程),Windows 10 22H2+ x64 免安装单文件版,下载后存放在本应用数据目录,双击卡片即可打开。".into(),
+            description: "现代 Windows 任务管理器(进程、性能、服务、启动项、网络连接与 7 天历史回溯,Rust + Tauri 构建,无需管理员即可查看全部进程),Windows 10 22H2+ x64 免安装单文件版,下载后存放在本应用数据目录。".into(),
             // RedirectTag: releases/latest 302 到 .../releases/tag/<tag>,
             // 用 tag + 版本号拼装免安装单文件 exe 下载地址(发布物为单个 .exe,非 zip)
             download_url:
@@ -604,7 +604,13 @@ pub async fn tool_restart_elevated(app: AppHandle) -> Result<bool, String> {
     {
         let exe = std::env::current_exe().map_err(|e| format!("无法获取程序路径: {e}"))?;
         let exe_path = exe.to_string_lossy().replace('/', "\\");
-        shell_execute_runas(&exe_path, "")?;
+        shell_execute_runas(&exe_path).map_err(|error| {
+            if uac_cancelled(&error) {
+                "已取消管理员授权，DevHub 仍以普通权限运行".to_string()
+            } else {
+                format!("以管理员身份重启失败: {error}")
+            }
+        })?;
         app.exit(0);
         return Ok(true);
     }
@@ -646,36 +652,41 @@ fn is_elevated() -> bool {
     false
 }
 
+/// Starts `exe_path` elevated from its own directory, like a normal start.
 #[cfg(windows)]
-fn shell_execute_runas(exe_path: &str, params: &str) -> Result<(), String> {
-    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+fn shell_execute_runas(exe_path: &str) -> std::io::Result<()> {
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    let verb: Vec<u16> = "runas\0".encode_utf16().collect();
-    let file: Vec<u16> = exe_path.encode_utf16().chain(std::iter::once(0)).collect();
-    let params_w: Vec<u16> = if params.is_empty() {
-        Vec::new()
-    } else {
-        params.encode_utf16().chain(std::iter::once(0)).collect()
+    let wide = |value: &str| -> Vec<u16> {
+        value.encode_utf16().chain(std::iter::once(0)).collect()
     };
-    let result = unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            verb.as_ptr(),
-            file.as_ptr(),
-            if params.is_empty() {
-                std::ptr::null()
-            } else {
-                params_w.as_ptr()
-            },
-            std::ptr::null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    let code = result as isize;
-    if code <= 32 {
-        return Err(format!("ShellExecute 返回码 {code}"));
+    let verb = wide("runas");
+    let file = wide(exe_path);
+    let directory = Path::new(exe_path)
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(|dir| wide(&dir.to_string_lossy()));
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    info.lpVerb = verb.as_ptr();
+    info.lpFile = file.as_ptr();
+    if let Some(directory) = &directory {
+        info.lpDirectory = directory.as_ptr();
+    }
+    info.nShow = SW_SHOWNORMAL;
+    if unsafe { ShellExecuteExW(&mut info) } == 0 {
+        return Err(std::io::Error::last_os_error());
     }
     Ok(())
+}
+
+/// The user declined the UAC prompt; not a failure worth an error code.
+#[cfg(windows)]
+fn uac_cancelled(error: &std::io::Error) -> bool {
+    error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_CANCELLED as i32)
 }
 
 #[tauri::command]

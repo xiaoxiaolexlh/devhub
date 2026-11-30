@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
@@ -11,7 +11,7 @@ pub struct ToolProcessInfo {
     pub exe_path: String,
 }
 
-fn path_key(path: &Path) -> String {
+pub(super) fn path_key(path: &Path) -> String {
     let resolved = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     normalize_path_key(&resolved.to_string_lossy())
 }
@@ -33,22 +33,47 @@ fn is_tool_exe(exe_key: &str, dir_key: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('\\'))
 }
 
-/// Match the managed directory, including helper executables and all instances.
-/// Names alone must never select another installation of the same application.
-pub fn running_processes(install_dir: &Path) -> Vec<ToolProcessInfo> {
-    let dir_key = path_key(install_dir);
+/// Limited query access is the only access a non-elevated DevHub gets to an
+/// elevated tool; this is the documented API for it and has no MAX_PATH limit
+/// (sysinfo uses GetModuleFileNameExW, documented to require PROCESS_VM_READ).
+/// Launching and updating share it so both see the same tool processes.
+#[cfg(windows)]
+pub(super) fn process_exe(pid: u32) -> Option<PathBuf> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut buffer = vec![0u16; 32768];
+        let mut length = buffer.len() as u32;
+        let ok = QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut length);
+        CloseHandle(handle);
+        (ok != 0).then(|| String::from_utf16_lossy(&buffer[..length as usize]).into())
+    }
+}
+
+fn matching_processes(matches: impl Fn(&str) -> bool) -> Vec<ToolProcessInfo> {
     let mut system = System::new();
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        true,
-        ProcessRefreshKind::new().with_exe(UpdateKind::Always),
-    );
+    // Windows paths come from process_exe; sysinfo only enumerates there.
+    let kind = if cfg!(windows) {
+        ProcessRefreshKind::new()
+    } else {
+        ProcessRefreshKind::new().with_exe(UpdateKind::Always)
+    };
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
     let mut processes: Vec<_> = system
         .processes()
         .iter()
         .filter_map(|(pid, process)| {
-            let exe = process.exe()?;
-            is_tool_exe(&path_key(exe), &dir_key).then(|| ToolProcessInfo {
+            #[cfg(windows)]
+            let exe = process_exe(pid.as_u32())?;
+            #[cfg(not(windows))]
+            let exe = process.exe()?.to_path_buf();
+            matches(&path_key(&exe)).then(|| ToolProcessInfo {
                 pid: pid.as_u32(),
                 name: process.name().to_string_lossy().to_string(),
                 exe_path: exe.to_string_lossy().to_string(),
@@ -57,6 +82,19 @@ pub fn running_processes(install_dir: &Path) -> Vec<ToolProcessInfo> {
         .collect();
     processes.sort_by_key(|process| process.pid);
     processes
+}
+
+/// Match the managed directory, including helper executables and all instances.
+/// Names alone must never select another installation of the same application.
+pub fn running_processes(install_dir: &Path) -> Vec<ToolProcessInfo> {
+    let dir_key = path_key(install_dir);
+    matching_processes(|exe| is_tool_exe(exe, &dir_key))
+}
+
+/// Every running instance of exactly this executable, elevated or not.
+pub(super) fn exe_processes(exe: &Path) -> Vec<ToolProcessInfo> {
+    let wanted = path_key(exe);
+    matching_processes(|key| key == wanted)
 }
 
 pub fn close_running_tool(install_dir: &Path) -> Result<(), String> {
@@ -86,7 +124,7 @@ fn wait_until_stopped(mut stopped: impl FnMut() -> bool, timeout: Duration) -> R
 
 #[cfg(windows)]
 fn request_close(processes: &[ToolProcessInfo]) -> Result<(), String> {
-    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows_sys::Win32::Foundation::{BOOL, ERROR_ACCESS_DENIED, HWND, LPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, GW_OWNER,
         WM_CLOSE,
@@ -128,23 +166,17 @@ fn request_close(processes: &[ToolProcessInfo]) -> Result<(), String> {
             continue;
         };
         // Revalidate the executable before addressing a possibly reused PID/window.
-        let mut system = System::new();
-        let process_pid = sysinfo::Pid::from_u32(pid);
-        system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[process_pid]),
-            true,
-            ProcessRefreshKind::new().with_exe(UpdateKind::Always),
-        );
-        if system
-            .process(process_pid)
-            .and_then(|process| process.exe())
-            .is_some_and(|exe| path_key(exe) == path_key(Path::new(&expected.exe_path)))
+        if process_exe(pid)
+            .is_some_and(|exe| path_key(&exe) == path_key(Path::new(&expected.exe_path)))
             && unsafe { PostMessageW(hwnd, WM_CLOSE, 0, 0) } == 0
         {
-            return Err(format!(
-                "无法请求工具正常关闭，已停止更新。请手动退出后重试: {}",
-                std::io::Error::last_os_error()
-            ));
+            let error = std::io::Error::last_os_error();
+            // UIPI rejects messages to an elevated tool from a non-elevated DevHub.
+            return Err(if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) {
+                "工具以管理员权限运行，当前 DevHub 为普通权限，无法请求它关闭，已停止更新。请手动退出该工具，或点击「管理员重启」后重试。".into()
+            } else {
+                format!("无法请求工具正常关闭，已停止更新。请手动退出后重试: {error}")
+            });
         }
     }
     Ok(())
@@ -188,6 +220,18 @@ mod tests {
             normalize_path_key(r"\\?\UNC\server\share\app"),
             normalize_path_key(r"\\server\share\app")
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn limited_query_finds_the_actual_executable() {
+        let exe = std::env::current_exe().unwrap();
+        let queried = process_exe(std::process::id()).unwrap();
+        assert_eq!(path_key(&queried), path_key(&exe));
+        assert!(exe_processes(&exe)
+            .iter()
+            .any(|process| process.pid == std::process::id()));
+        assert!(process_exe(0).is_none());
     }
 
     #[test]
