@@ -233,6 +233,25 @@ fn registry() -> Vec<ToolSpec> {
             homepage: "https://github.com/cxasm/notepad--".into(),
         },
         ToolSpec {
+            id: "winc".into(),
+            name: "Winc".into(),
+            group: "editor".into(),
+            description: "轻量开源桌面编辑器,支持大文件编辑、Markdown 预览、Git、内置终端和 SSH 远程,Windows 10 1809+ x64 便携版。".into(),
+            download_url:
+                "https://github.com/DEEIX-AI/Winc/releases/download/{tag}/Winc-{version}-windows-x64-portable.zip"
+                    .into(),
+            update_url: "https://github.com/DEEIX-AI/Winc/releases/latest".into(),
+            fallback_page_url: String::new(),
+            version_source: VersionSource::RedirectTag,
+            exe_entry: "winc.exe".into(),
+            // 终端辅助程序、运行库和 data/ 便携模式目录需完整解压;更新时保留用户数据。
+            extra_entries: vec![],
+            extract_all: true,
+            raw_exe: false,
+            preserved_dirs: &["data"],
+            homepage: "https://winc.si".into(),
+        },
+        ToolSpec {
             id: "hiddify".into(),
             name: "Hiddify".into(),
             group: "system".into(),
