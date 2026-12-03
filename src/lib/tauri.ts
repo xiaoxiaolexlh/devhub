@@ -343,6 +343,30 @@ export interface AiConfigTool {
   id: string;
   name: string;
   config_dir: string;
+  show_in_edge_panel?: boolean | null;
+  connection_reader?: string;
+  connection_mapping?: AiConnectionMapping | null;
+}
+
+export interface AiConnectionMapping {
+  file: string;
+  base_url_pointer: string;
+  key_file: string;
+  key_pointer: string;
+}
+
+export interface AiConnection {
+  label: string;
+  base_url: string | null;
+  keys: { label: string; value: string }[];
+  note: string | null;
+}
+
+export interface AiConnectionSummary {
+  id: string;
+  name: string;
+  connections: AiConnection[];
+  error: string | null;
 }
 
 export interface AiConfigToolStatus {
@@ -636,6 +660,7 @@ export interface Settings {
   default_open_method_id: string;
   custom_tools: CustomTool[];
   launcher?: LauncherSettings;
+  ai_edge?: { enabled: boolean; side: "left" | "right" };
 }
 
 export type CleanerAction = "clear" | "remove";
@@ -847,6 +872,9 @@ export const tauri = {
     invoke<Settings>("import_hbuilderx_cli_config", { path }),
   getAiConfigToolStatuses: () =>
     invoke<AiConfigToolStatus[]>("get_ai_config_tool_statuses"),
+  getAiConnections: () => invoke<AiConnectionSummary[]>("ai_edge_connections"),
+  hideAiEdge: () => invoke<void>("ai_edge_hide"),
+  openAiEdgeManager: () => invoke<void>("ai_edge_open_manager"),
   getAiConfigToolFiles: () =>
     invoke<AiConfigToolFiles[]>("get_ai_config_tool_files"),
   aiAgentCheckNode: () => invoke<NodeEnvStatus>("ai_agent_check_node"),

@@ -1,4 +1,6 @@
 mod ai_agents;
+mod ai_connections;
+mod ai_edge;
 mod cleaner;
 mod commands;
 mod editors;
@@ -158,6 +160,9 @@ pub fn run() {
             get_settings,
             save_settings,
             launcher::launcher_status,
+            ai_edge::ai_edge_connections,
+            ai_edge::ai_edge_hide,
+            ai_edge::ai_edge_open_manager,
             launcher::launcher_toggle,
             launcher::launcher_hide,
             launcher::launcher_hide_main,
@@ -212,6 +217,7 @@ pub fn run() {
         ])
         .setup(move |app| {
             launcher::setup(app.handle(), &s.launcher)?;
+            ai_edge::setup(app.handle(), &s)?;
             // best-effort cleanup of expired trash on startup
             syncer::purge_old_trash(s.backup_days);
 
@@ -239,6 +245,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == ai_edge::WINDOW {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = ai_edge::hide(window.app_handle());
+                }
+            }
             if window.label() == launcher::WINDOW {
                 let result = match event {
                     tauri::WindowEvent::CloseRequested { api, .. } => {
@@ -255,6 +267,11 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                ai_edge::stop(app);
+            }
+        });
 }

@@ -64,6 +64,39 @@ pub struct AiConfigTool {
     pub id: String,
     pub name: String,
     pub config_dir: String,
+    pub show_in_edge_panel: Option<bool>,
+    /// Empty means use the built-in tool ID. Custom tools can reuse a reader.
+    pub connection_reader: String,
+    pub connection_mapping: Option<AiConnectionMapping>,
+}
+
+impl AiConfigTool {
+    pub fn edge_visible(&self) -> bool {
+        self.show_in_edge_panel
+            .unwrap_or(matches!(self.id.as_str(), "claude" | "codex"))
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct AiConnectionMapping {
+    pub file: String,
+    pub base_url_pointer: String,
+    pub key_file: String,
+    pub key_pointer: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct AiEdgeSettings {
+    pub enabled: bool,
+    pub side: String,
+}
+
+impl Default for AiEdgeSettings {
+    fn default() -> Self {
+        Self { enabled: true, side: "right".into() }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -144,6 +177,9 @@ impl Default for AiConfigTool {
             id: String::new(),
             name: String::new(),
             config_dir: String::new(),
+            show_in_edge_panel: None,
+            connection_reader: String::new(),
+            connection_mapping: None,
         }
     }
 }
@@ -496,6 +532,7 @@ pub struct Settings {
     /// User-defined exe launchers shown under the "自定义工具" group in the tool manager.
     pub custom_tools: Vec<CustomTool>,
     pub launcher: LauncherSettings,
+    pub ai_edge: AiEdgeSettings,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -563,6 +600,7 @@ impl Default for Settings {
             default_open_method_id: "explorer".into(),
             custom_tools: Vec::new(),
             launcher: LauncherSettings::default(),
+            ai_edge: AiEdgeSettings::default(),
         }
     }
 }
@@ -638,6 +676,7 @@ fn default_ai_config_tools() -> Vec<AiConfigTool> {
         id: id.into(),
         name: name.into(),
         config_dir: path.to_string_lossy().to_string(),
+        ..AiConfigTool::default()
     })
     .collect()
 }

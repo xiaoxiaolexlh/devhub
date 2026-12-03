@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
+import { Checkbox } from "@/components/ui/Checkbox";
 import {
   tauri,
   type AiConfigTool,
@@ -89,6 +90,15 @@ export function AiConfigPage({ onOpenSettings }: Props) {
 
   if (!settings) return null;
   const currentSettings = settings;
+  const edge = settings.ai_edge ?? { enabled: true, side: "right" as const };
+
+  async function saveEdgeSettings(next: typeof settings) {
+    if (!next || working) return;
+    setWorking(true);
+    try { await saveSettings(next); }
+    catch (error) { setNotice({ tone: "error", text: String(error) }); }
+    finally { setWorking(false); }
+  }
 
   function openAddDialog() {
     setDialogMode("add");
@@ -138,8 +148,24 @@ export function AiConfigPage({ onOpenSettings }: Props) {
       setFormError("配置目录必须是 Windows 绝对路径");
       return;
     }
+    if (draft.connection_reader === "custom") {
+      const mapping = draft.connection_mapping;
+      if (!mapping?.file.trim() || (!mapping.base_url_pointer.trim() && !mapping.key_pointer.trim())) {
+        setFormError("请填写配置文件，以及至少一个 Base URL 或 Key 字段路径");
+        return;
+      }
+      if ([mapping.base_url_pointer, mapping.key_pointer].some((value) => value && !value.startsWith("/"))) {
+        setFormError("字段路径需要以 / 开头，例如 /env/ANTHROPIC_BASE_URL");
+        return;
+      }
+      if ([mapping.file, mapping.key_file].some((value) => value && (/^[\\/]|^[a-zA-Z]:/.test(value) || value.split(/[\\/]/).includes("..")))) {
+        setFormError("配置文件必须是配置目录内的相对路径");
+        return;
+      }
+    }
 
     const tool: AiConfigTool = {
+      ...draft,
       id: dialogMode === "add" ? createToolId() : draft.id,
       name,
       config_dir: configDir,
@@ -271,6 +297,13 @@ export function AiConfigPage({ onOpenSettings }: Props) {
 
       <main className="min-h-0 flex-1 overflow-auto px-5 py-5">
         <div className="mx-auto w-full max-w-7xl">
+          <div className="mb-5 flex flex-wrap items-center gap-4 rounded-lg border border-border bg-bg-subtle p-4">
+            <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={edge.enabled} disabled={working} onCheckedChange={(checked) => void saveEdgeSettings({ ...currentSettings, ai_edge: { ...edge, enabled: checked === true } })} />启用边缘浮窗</label>
+            <select aria-label="浮窗位置" value={edge.side} disabled={working} className="rounded border border-border bg-bg px-2 py-1 text-sm" onChange={(event) => void saveEdgeSettings({ ...currentSettings, ai_edge: { ...edge, side: event.target.value as "left" | "right" } })}>
+              <option value="right">屏幕右侧</option><option value="left">屏幕左侧</option>
+            </select>
+            <p className="text-xs text-fg-muted">鼠标在屏幕外侧边缘中部停留后展开，移开自动收起</p>
+          </div>
           <div className="mb-3 flex items-center gap-3">
             <div>
               <h1 className="text-base font-semibold">配置目录</h1>
@@ -293,10 +326,11 @@ export function AiConfigPage({ onOpenSettings }: Props) {
           </div>
 
           <div className="overflow-hidden rounded-lg border border-border bg-bg">
-            <div className="grid grid-cols-[minmax(0,0.7fr)_minmax(0,2fr)_100px_220px] gap-3 border-b border-border bg-bg-subtle px-4 py-2 text-xs font-medium text-fg-muted">
+            <div className="grid grid-cols-[minmax(0,0.7fr)_minmax(0,2fr)_80px_80px_220px] gap-3 border-b border-border bg-bg-subtle px-4 py-2 text-xs font-medium text-fg-muted">
               <span>工具</span>
               <span>配置目录</span>
               <span>状态</span>
+              <span>浮窗显示</span>
               <span className="text-right">操作</span>
             </div>
             {tools.length === 0 ? (
@@ -314,7 +348,7 @@ export function AiConfigPage({ onOpenSettings }: Props) {
                 const hasFiles = files.length > 0;
                 return (
                   <div key={tool.id} className="border-b border-border last:border-b-0">
-                    <div className="grid min-h-16 grid-cols-[minmax(0,0.7fr)_minmax(0,2fr)_100px_220px] items-center gap-3 px-4 py-3">
+                    <div className="grid min-h-16 grid-cols-[minmax(0,0.7fr)_minmax(0,2fr)_80px_80px_220px] items-center gap-3 px-4 py-3">
                       <div className="flex min-w-0 items-center gap-1">
                         <Button
                           variant="ghost"
@@ -345,6 +379,7 @@ export function AiConfigPage({ onOpenSettings }: Props) {
                         {tool.config_dir}
                       </span>
                       <DirectoryStatus status={status} loading={statusLoading} />
+                      <Checkbox aria-label={`在浮窗显示 ${tool.name}`} checked={tool.show_in_edge_panel ?? (tool.id === "claude" || tool.id === "codex")} disabled={working} onCheckedChange={(checked) => void saveEdgeSettings({ ...currentSettings, ai_config_tools: tools.map((item) => item.id === tool.id ? { ...item, show_in_edge_panel: checked === true } : item) })} />
                       <div className="flex items-center justify-end gap-1.5">
                         <OpenWithButton
                           path={tool.config_dir}
@@ -352,7 +387,7 @@ export function AiConfigPage({ onOpenSettings }: Props) {
                           label="打开"
                           onError={(text) => setNotice({ tone: "error", text })}
                         />
-                        <Button variant="ghost" size="icon" onClick={() => openEditDialog(tool)} title="编辑">
+                        <Button variant="ghost" size="icon" disabled={working} onClick={() => openEditDialog(tool)} title="编辑">
                           <Pencil className="h-4 w-4" />
                         </Button>
                         <Button
@@ -417,6 +452,23 @@ export function AiConfigPage({ onOpenSettings }: Props) {
                   </Button>
                 </div>
               </label>
+              <label className="flex items-center gap-2 text-sm"><Checkbox checked={draft?.show_in_edge_panel ?? (draft?.id === "claude" || draft?.id === "codex")} onCheckedChange={(checked) => draft && setDraft({ ...draft, show_in_edge_panel: checked === true })} />在边缘浮窗中显示</label>
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="font-medium">连接信息读取格式</span>
+                <select className="rounded-md border border-border bg-bg px-3 py-2 text-sm" value={draft?.connection_reader ?? ""} onChange={(event) => draft && setDraft({ ...draft, connection_reader: event.target.value })}>
+                  <option value="">自动（按内置工具识别）</option>
+                  <option value="claude">Claude</option><option value="codex">Codex</option><option value="opencode">OpenCode</option><option value="pi">Pi</option><option value="grok">Grok</option><option value="zcode">ZCode</option><option value="custom">自定义文件与字段</option>
+                </select>
+              </label>
+              {draft?.connection_reader === "custom" && <div className="space-y-3 rounded-md border border-border p-3">
+                <p className="text-xs text-fg-muted">文件相对于配置目录，支持 JSON、JSONC、TOML。字段路径以 / 分隔层级。</p>
+                {([
+                  ["file", "配置文件", "例如 settings.json"],
+                  ["base_url_pointer", "Base URL 字段路径", "例如 /env/ANTHROPIC_BASE_URL"],
+                  ["key_file", "Key 所在文件", "留空使用同一文件，例如 auth.json"],
+                  ["key_pointer", "Key 字段路径", "例如 /env/ANTHROPIC_API_KEY"],
+                ] as const).map(([field, label, placeholder]) => <label key={field} className="flex flex-col gap-1 text-xs"><span>{label}</span><Input value={draft.connection_mapping?.[field] ?? ""} placeholder={placeholder} onChange={(event) => setDraft({ ...draft, connection_mapping: { file: "", base_url_pointer: "", key_file: "", key_pointer: "", ...draft.connection_mapping, [field]: event.target.value } })} /></label>)}
+              </div>}
               {formError && (
                 <div className="flex items-center gap-2 rounded-md border border-danger/20 bg-danger/5 px-3 py-2 text-xs text-danger">
                   <AlertTriangle className="h-4 w-4 shrink-0" />

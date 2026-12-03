@@ -831,6 +831,7 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-updater",
  "thiserror 1.0.69",
+ "toml 1.1.2+spec-1.1.0",
  "walkdir",
  "windows-sys 0.59.0",
  "zip 2.4.2",

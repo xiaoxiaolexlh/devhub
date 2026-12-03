@@ -1071,7 +1071,7 @@ pub fn export_ai_config_tools(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn import_ai_config_tools(path: String) -> Result<Settings, String> {
+pub fn import_ai_config_tools(app: tauri::AppHandle, path: String) -> Result<Settings, String> {
     let content = fs::read_to_string(normalize_input_path(&path)).map_err(|e| e.to_string())?;
     let incoming = parse_ai_config_tools_export(&content)?;
 
@@ -1079,6 +1079,7 @@ pub fn import_ai_config_tools(path: String) -> Result<Settings, String> {
     merge_ai_config_tools(&mut settings.ai_config_tools, incoming);
     settings::save(&settings)?;
     *SETTINGS.lock().unwrap() = settings.clone();
+    let _ = app.emit("devhub:settings-changed", ());
     Ok(settings)
 }
 
@@ -1092,8 +1093,11 @@ fn parse_ai_config_tools_export(content: &str) -> Result<Vec<AiConfigTool>, Stri
 }
 
 fn merge_ai_config_tools(existing: &mut Vec<AiConfigTool>, incoming: Vec<AiConfigTool>) {
-    for tool in incoming {
+    for mut tool in incoming {
         if let Some(item) = existing.iter_mut().find(|item| item.id == tool.id) {
+            if tool.show_in_edge_panel.is_none() {
+                tool.show_in_edge_panel = item.show_in_edge_panel;
+            }
             *item = tool;
         } else {
             existing.push(tool);
@@ -1453,6 +1457,9 @@ pub async fn save_settings(app: tauri::AppHandle, settings: Settings) -> Result<
 }
 
 fn save_settings_inner(app: &tauri::AppHandle, settings: Settings) -> Result<(), String> {
+    if !matches!(settings.ai_edge.side.as_str(), "left" | "right") {
+        return Err("浮窗位置必须是左侧或右侧".into());
+    }
     let settings = settings::normalize_terminal_settings(settings)?;
     let settings = settings::normalize_open_method_settings(settings)?;
     let mut current = SETTINGS.lock().unwrap();
@@ -2492,6 +2499,7 @@ mod tests {
             id: " claude ".into(),
             name: " Claude ".into(),
             config_dir: format!(" {path} "),
+            ..AiConfigTool::default()
         }])
         .unwrap();
         assert_eq!(tools[0].id, "claude");
@@ -2511,11 +2519,13 @@ mod tests {
                 id: "same".into(),
                 name: "One".into(),
                 config_dir: path.into(),
+                ..AiConfigTool::default()
             },
             AiConfigTool {
                 id: "same".into(),
                 name: "Two".into(),
                 config_dir: path.into(),
+                ..AiConfigTool::default()
             },
         ];
         assert!(normalize_ai_config_tools(tools)
@@ -2529,6 +2539,7 @@ mod tests {
             id: "custom".into(),
             name: "Custom".into(),
             config_dir: ".config".into(),
+            ..AiConfigTool::default()
         }])
         .unwrap_err();
         assert!(error.contains("绝对路径"));
@@ -2547,11 +2558,14 @@ mod tests {
                 id: "claude".into(),
                 name: "Old Claude".into(),
                 config_dir: r"C:\old".into(),
+                show_in_edge_panel: Some(false),
+                ..AiConfigTool::default()
             },
             AiConfigTool {
                 id: "keep".into(),
                 name: "Keep".into(),
                 config_dir: r"C:\keep".into(),
+                ..AiConfigTool::default()
             },
         ];
         merge_ai_config_tools(
@@ -2561,16 +2575,19 @@ mod tests {
                     id: "claude".into(),
                     name: "Claude".into(),
                     config_dir: r"C:\new".into(),
+                    ..AiConfigTool::default()
                 },
                 AiConfigTool {
                     id: "codex".into(),
                     name: "Codex".into(),
                     config_dir: r"C:\codex".into(),
+                    ..AiConfigTool::default()
                 },
             ],
         );
         assert_eq!(existing.len(), 3);
         assert_eq!(existing[0].name, "Claude");
+        assert_eq!(existing[0].show_in_edge_panel, Some(false));
         assert_eq!(existing[1].id, "keep");
         assert_eq!(existing[2].id, "codex");
     }
