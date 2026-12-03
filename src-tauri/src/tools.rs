@@ -352,6 +352,25 @@ fn registry() -> Vec<ToolSpec> {
             homepage: "https://github.com/LingCore/WinShun".into(),
         },
         ToolSpec {
+            id: "tools3000".into(),
+            name: "Tools3000".into(),
+            group: "system".into(),
+            description: "开源 Windows 效率工具箱,集成文件搜索、截图贴图、离线 OCR、剪贴板历史和鼠标手势,Windows 10 1809+ / Windows 11 x64 便携版。".into(),
+            download_url:
+                "https://github.com/yuan278501381/Tools3000/releases/download/{tag}/Tools3000-v{version}-win-x64-portable.zip"
+                    .into(),
+            update_url: "https://github.com/yuan278501381/Tools3000/releases/latest".into(),
+            fallback_page_url: String::new(),
+            version_source: VersionSource::RedirectTag,
+            exe_entry: "Tools3000.exe".into(),
+            // 运行库、辅助程序和 portable.flag 便携标记需完整解压;更新时保留 data/ 用户数据。
+            extra_entries: vec![],
+            extract_all: true,
+            raw_exe: false,
+            preserved_dirs: &["data"],
+            homepage: "https://github.com/yuan278501381/Tools3000".into(),
+        },
+        ToolSpec {
             id: "tbtool".into(),
             name: "图吧工具箱".into(),
             group: "system".into(),
