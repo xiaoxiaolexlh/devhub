@@ -314,6 +314,25 @@ fn registry() -> Vec<ToolSpec> {
             homepage: "https://github.com/Ray-lea/Argus".into(),
         },
         ToolSpec {
+            id: "arke".into(),
+            name: "Arke".into(),
+            group: "system".into(),
+            description: "开源 Windows 文件管理器,支持多标签、双栏浏览和全盘文件搜索,Windows 10/11 x64 单文件便携版,每次下载或更新时获取最新正式版。".into(),
+            // 官方单文件便携版不带 portable 后缀;带 -setup 的是安装程序。
+            download_url:
+                "https://github.com/Koimsurai/Arke/releases/download/{tag}/arke-{version}.exe"
+                    .into(),
+            update_url: "https://github.com/Koimsurai/Arke/releases/latest".into(),
+            fallback_page_url: String::new(),
+            version_source: VersionSource::RedirectTag,
+            exe_entry: "arke.exe".into(),
+            extra_entries: vec![],
+            extract_all: false,
+            raw_exe: true,
+            preserved_dirs: &[],
+            homepage: "https://github.com/Koimsurai/Arke".into(),
+        },
+        ToolSpec {
             id: "nyaterm".into(),
             name: "NyaTerm".into(),
             group: "system".into(),

@@ -22,7 +22,7 @@
 - **HBuilderX CLI** — 管理多个 uni-app 项目，通过 HBuilderX CLI 一键运行 WEB、发行 Android/iOS 云打包、App 本地打包资源和支付宝小程序，支持命令预览、复制与实时输出。
 - **系统设置** — 管理 Windows 用户/系统环境变量、系统文件夹位置和一键关闭显示器。
 - **资源管理器右键菜单** — 在「系统设置」中启用 Windows 11 第一层菜单「通过 DevHub 打开」，将文件、文件夹或当前文件夹交给内置工作区。
-- **工具管理** — 内置工具注册表，一键下载官方便携版、检查更新并直接打开（Geek Uninstaller、Everything、GoNavi、DBX、WizTree、Hiddify、CC Switch、Magpie、Notepad--、Winc、Argus、NyaTerm、Win顺、Tools3000），并按「系统工具 / 数据库工具 / AI 工具 / 文本编辑器」分组筛选；图吧工具箱等手动下载工具提供官网入口。
+- **工具管理** — 内置工具注册表，一键下载官方便携版、检查更新并直接打开（Geek Uninstaller、Everything、GoNavi、DBX、WizTree、Hiddify、CC Switch、Magpie、Notepad--、Winc、Argus、Arke、NyaTerm、Win顺、Tools3000），并按「系统工具 / 数据库工具 / AI 工具 / 文本编辑器」分组筛选；图吧工具箱等手动下载工具提供官网入口。
 
 ## 默认扩展目录
 
@@ -178,6 +178,7 @@
 | Notepad-- | 轻量开源文本编辑器（类 Notepad++，支持多标签、列编辑、Lua 插件） |
 | Winc | 轻量开源桌面编辑器（大文件编辑、Markdown 预览、Git、内置终端、SSH 远程），Windows 10 1809+ x64 便携版，归入「文本编辑器」 |
 | Argus | 现代 Windows 任务管理器（进程、性能、服务、启动项、网络连接与历史回溯，免安装单文件版） |
+| Arke | 开源 Windows 文件管理器（多标签、双栏浏览、全盘文件搜索），Windows 10/11 x64 单文件便携版，归入「系统工具」 |
 | NyaTerm | 开源远程终端与服务器管理工具（SSH、SFTP、串口、RDP/VNC、分屏、AI 助手），Windows x64 便携版，归入「系统工具」 |
 | Win顺 (WinShun) | 免费开源的 Windows 文件搜索和快速启动器（拼音搜索、文件内容搜索、剪贴板历史），Windows 10/11 x64 便携版，归入「系统工具」 |
 | Tools3000 | 开源 Windows 效率工具箱（文件搜索、截图贴图、离线 OCR、剪贴板历史、鼠标手势），Windows 10 1809+ / Windows 11 x64 便携版，归入「系统工具」 |
@@ -188,6 +189,7 @@
 - 标记「手动下载」的工具仅打开官网，不执行自动下载或更新检查，也不显示托管安装状态；下载后可通过「自定义工具」添加本地 `.exe` 文件。
 - 自动下载工具的版本号来自各工具官方更新源（官网 update.txt / 版本接口 / GitHub releases），进入页面时自动在后台检查一次，也可手动「检查更新」。
 - 下载为流式下载并显示进度；失败时不留半成品文件。
+- Arke 每次下载或更新时从 GitHub `releases/latest` 获取最新正式版，下载官方单文件便携版 `arke-<版本号>.exe` 并保存为 `arke.exe`；设置由 Arke 存放在 `%APPDATA%\Arke`，缓存和索引存放在 `%LOCALAPPDATA%\Arke`。
 - NyaTerm 使用官方完整便携包，更新前先检查新包，再替换程序文件并保留 `data/` 中的连接配置、密钥等用户数据；运行中更新沿用保存提醒和正常关闭流程。
 - Win顺使用 GitHub 官方完整便携包，保留 Qt 运行库、插件和 `data/` 便携模式目录；更新时保留 `data/` 中的设置、索引和剪贴板历史，运行中更新沿用保存提醒和正常关闭流程。
 - Tools3000 使用 GitHub 官方完整便携包，保留运行库、辅助程序和 `portable.flag` 便携标记；更新时保留 `data/` 中的配置、剪贴板历史和 OCR 模型，运行中更新沿用保存提醒和正常关闭流程。
