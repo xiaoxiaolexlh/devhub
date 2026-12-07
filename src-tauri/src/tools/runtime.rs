@@ -56,7 +56,7 @@ pub(super) fn process_exe(pid: u32) -> Option<PathBuf> {
     }
 }
 
-fn matching_processes(matches: impl Fn(&str) -> bool) -> Vec<ToolProcessInfo> {
+fn process_snapshot() -> System {
     let mut system = System::new();
     // Windows paths come from process_exe; sysinfo only enumerates there.
     let kind = if cfg!(windows) {
@@ -65,6 +65,10 @@ fn matching_processes(matches: impl Fn(&str) -> bool) -> Vec<ToolProcessInfo> {
         ProcessRefreshKind::new().with_exe(UpdateKind::Always)
     };
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, kind);
+    system
+}
+
+fn matching_processes(system: &System, matches: impl Fn(&str) -> bool) -> Vec<ToolProcessInfo> {
     let mut processes: Vec<_> = system
         .processes()
         .iter()
@@ -88,13 +92,64 @@ fn matching_processes(matches: impl Fn(&str) -> bool) -> Vec<ToolProcessInfo> {
 /// Names alone must never select another installation of the same application.
 pub fn running_processes(install_dir: &Path) -> Vec<ToolProcessInfo> {
     let dir_key = path_key(install_dir);
-    matching_processes(|exe| is_tool_exe(exe, &dir_key))
+    matching_processes(&process_snapshot(), |exe| is_tool_exe(exe, &dir_key))
 }
 
-/// Every running instance of exactly this executable, elevated or not.
-pub(super) fn exe_processes(exe: &Path) -> Vec<ToolProcessInfo> {
+/// Find exact entry-point instances first, then their live descendants. Portable
+/// launchers can put the actual GUI executable elsewhere (e.g. Geek in TEMP).
+/// Keep this expansion exclusive to opening windows, not closing/updating tools.
+#[cfg(windows)]
+pub(super) fn launch_process_ids(exe: &Path) -> Vec<u32> {
+    let system = process_snapshot();
     let wanted = path_key(exe);
-    matching_processes(|key| key == wanted)
+    let roots = matching_processes(&system, |key| key == wanted)
+        .iter()
+        .map(|process| process.pid)
+        .collect();
+    let links: Vec<_> = system
+        .processes()
+        .iter()
+        .map(|(pid, process)| {
+            (
+                pid.as_u32(),
+                process.parent().map(|pid| pid.as_u32()),
+                process.start_time(),
+            )
+        })
+        .collect();
+    with_descendants(roots, &links)
+}
+
+#[cfg(windows)]
+fn with_descendants(mut pids: Vec<u32>, links: &[(u32, Option<u32>, u64)]) -> Vec<u32> {
+    use std::collections::{HashMap, HashSet};
+    let started: HashMap<_, _> = links.iter().map(|&(pid, _, at)| (pid, at)).collect();
+    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+    for &(pid, parent, at) in links {
+        let Some(parent) = parent else { continue };
+        // A stale parent PID can now belong to a different, newer process.
+        // Unknown creation times cannot establish a relationship either.
+        if started
+            .get(&parent)
+            .is_some_and(|&parent_at| parent_at != 0 && at >= parent_at)
+        {
+            children.entry(parent).or_default().push(pid);
+        }
+    }
+    let mut seen: HashSet<_> = pids.iter().copied().collect();
+    let mut index = 0;
+    while index < pids.len() {
+        if let Some(descendants) = children.get(&pids[index]) {
+            for &pid in descendants {
+                if seen.insert(pid) {
+                    pids.push(pid);
+                }
+            }
+        }
+        index += 1;
+    }
+    pids.sort_unstable();
+    pids
 }
 
 pub fn close_running_tool(install_dir: &Path) -> Result<(), String> {
@@ -172,11 +227,13 @@ fn request_close(processes: &[ToolProcessInfo]) -> Result<(), String> {
         {
             let error = std::io::Error::last_os_error();
             // UIPI rejects messages to an elevated tool from a non-elevated DevHub.
-            return Err(if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) {
-                "工具以管理员权限运行，当前 DevHub 为普通权限，无法请求它关闭，已停止更新。请手动退出该工具，或点击「管理员重启」后重试。".into()
-            } else {
-                format!("无法请求工具正常关闭，已停止更新。请手动退出后重试: {error}")
-            });
+            return Err(
+                if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) {
+                    "工具以管理员权限运行，当前 DevHub 为普通权限，无法请求它关闭，已停止更新。请手动退出该工具，或点击「管理员重启」后重试。".into()
+                } else {
+                    format!("无法请求工具正常关闭，已停止更新。请手动退出后重试: {error}")
+                },
+            );
         }
     }
     Ok(())
@@ -228,10 +285,42 @@ mod tests {
         let exe = std::env::current_exe().unwrap();
         let queried = process_exe(std::process::id()).unwrap();
         assert_eq!(path_key(&queried), path_key(&exe));
-        assert!(exe_processes(&exe)
-            .iter()
-            .any(|process| process.pid == std::process::id()));
+        assert!(launch_process_ids(&exe).contains(&std::process::id()));
         assert!(process_exe(0).is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn launch_descendants_include_nested_children_and_exclude_unrelated_processes() {
+        let links = [
+            (12, Some(11), 102),
+            (11, Some(10), 101),
+            (10, Some(1), 100),
+            (20, Some(1), 100),
+            (21, Some(20), 101),
+            (30, None, 100),
+            (31, Some(30), 100),
+        ];
+        assert_eq!(with_descendants(vec![10], &links), vec![10, 11, 12]);
+        assert_eq!(
+            with_descendants(vec![10, 30], &links),
+            vec![10, 11, 12, 30, 31]
+        );
+        assert!(with_descendants(vec![], &links).is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn launch_descendants_reject_reused_parent_ids_and_unknown_creation_times() {
+        let links = [
+            (10, None, 100),
+            (11, Some(10), 99),
+            (12, Some(11), 101),
+            (13, Some(10), 0),
+            (20, None, 0),
+            (21, Some(20), 101),
+        ];
+        assert_eq!(with_descendants(vec![10, 20], &links), vec![10, 20]);
     }
 
     #[test]
