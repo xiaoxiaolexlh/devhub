@@ -3,6 +3,7 @@ mod ai_connections;
 mod ai_edge;
 mod cleaner;
 mod commands;
+mod directories;
 mod editors;
 mod environment;
 mod explorer_menu;
@@ -204,6 +205,8 @@ pub fn run() {
             system_set_known_folder,
             system_restore_known_folder,
             environment::environment_list,
+            directories::directory_resolve,
+            directories::directory_open,
             environment::environment_save,
             environment::environment_delete,
             ai_agent_check_node,

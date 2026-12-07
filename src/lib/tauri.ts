@@ -752,6 +752,18 @@ export interface ToolDownloadProgress {
 
 export type EnvironmentScope = "user" | "system";
 
+export interface DirectoryTarget {
+  expression: string;
+  scope?: EnvironmentScope;
+  member?: string;
+}
+
+export interface DirectoryResult {
+  target: DirectoryTarget;
+  path: string | null;
+  error: string | null;
+}
+
 export interface EnvironmentVariable {
   name: string;
   value: string;
@@ -1036,6 +1048,9 @@ export const tauri = {
   launcherOpenMode: (mode: string, toolId?: string) => invoke<void>("launcher_open_mode", { mode, toolId: toolId ?? null }),
   launcherTakeNavigation: () => invoke<LauncherNavigation | null>("launcher_take_navigation"),
   launcherCatalog: () => invoke<LauncherCatalogTool[]>("launcher_catalog"),
+  directoryResolve: (target: DirectoryTarget) => invoke<DirectoryResult[]>("directory_resolve", { target }),
+  directoryOpen: (target: DirectoryTarget, expectedPath: string, methodId?: string) =>
+    invoke<void>("directory_open", { target, expectedPath, methodId: methodId ?? null }),
   toolDownload: (toolId: string) =>
     invoke<ToolListItem>("tool_download", { toolId }),
   toolCheckUpdates: (toolId: string) =>

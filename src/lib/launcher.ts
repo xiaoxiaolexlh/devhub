@@ -1,27 +1,50 @@
-import type { LauncherCatalogTool, LauncherStatus } from "@/lib/tauri";
+import type { DirectoryResult, DirectoryTarget, LauncherCatalogTool, LauncherStatus } from "@/lib/tauri";
 import type { ComponentType } from "react";
 import { tauri } from "@/lib/tauri";
 import { toolOpenNotice } from "@/lib/toolErrors";
 import { APP_MODES } from "@/lib/modes";
 import type { AppMode } from "@/stores/app";
-import { AppWindow, Settings } from "lucide-react";
+import { AppWindow, FolderOpen, Settings } from "lucide-react";
+import { COMMON_DIRECTORIES, directoryDescription, directoryId, directoryTargetFromId, directoryTitle, normalizeDirectoryTarget } from "@/lib/directories";
 
 export interface LauncherEntry {
   id: string;
   title: string;
   desc: string;
   icon: ComponentType<{ className?: string }>;
-  kind: "mode" | "tool" | "custom";
+  kind: "mode" | "tool" | "custom" | "directory";
   status: string;
   available: boolean;
   mode?: AppMode;
   toolId?: string;
   exePath?: string;
+  directory?: DirectoryTarget;
+  directoryResult?: DirectoryResult;
+  keywords?: string;
 }
 
 export const DEFAULT_LAUNCHER_SETTINGS = { enabled: true, shortcut: "Ctrl+Alt+Space", close_to_tray: true };
 export const LAUNCHER_HISTORY_KEY = "devhub:launcher-history";
 export interface LauncherHistory { pinned: string[]; recent: string[] }
+
+export function directoryEntry(target: DirectoryTarget, result?: DirectoryResult): LauncherEntry {
+  const normalized = normalizeDirectoryTarget(target);
+  return {
+    id: directoryId(normalized), title: directoryTitle(normalized), desc: directoryDescription(normalized),
+    kind: "directory", icon: FolderOpen, directory: normalized, directoryResult: result,
+    available: !result?.error, status: result?.error ?? "打开目录",
+    keywords: COMMON_DIRECTORIES.find((item) => item.expression === normalized.expression)?.aliases,
+  };
+}
+
+export function buildDirectoryEntries(history: LauncherHistory): LauncherEntry[] {
+  const entries = COMMON_DIRECTORIES.map(({ expression }) => directoryEntry({ expression }));
+  for (const id of [...history.pinned, ...history.recent]) {
+    const target = directoryTargetFromId(id);
+    if (target && !entries.some((entry) => entry.id === directoryId(target))) entries.push(directoryEntry(target));
+  }
+  return entries;
+}
 
 export function buildLauncherEntries(tools: LauncherCatalogTool[]): LauncherEntry[] {
   return [
@@ -42,7 +65,7 @@ export function buildLauncherEntries(tools: LauncherCatalogTool[]): LauncherEntr
 export function filterLauncherEntries(entries: LauncherEntry[], query: string): LauncherEntry[] {
   const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const filtered = entries.filter((entry) => {
-    const content = `${entry.title} ${entry.desc} ${entry.id}`.toLocaleLowerCase();
+    const content = `${entry.title} ${entry.desc} ${entry.id} ${entry.keywords ?? ""}`.toLocaleLowerCase();
     return words.every((word) => content.includes(word));
   });
   if (!words.length) return filtered;
@@ -111,8 +134,13 @@ export function rememberLauncherEntry(history: LauncherHistory, id: string): Lau
 }
 
 /** Use exactly the same native entry points as ToolManagerPage. */
-export async function activateLauncherEntry(entry: LauncherEntry, openMode: (mode: AppMode, toolId?: string) => Promise<void>) {
+export async function activateLauncherEntry(entry: LauncherEntry, openMode: (mode: AppMode, toolId?: string) => Promise<void>, directoryResult?: DirectoryResult, methodId?: string) {
   if (entry.kind === "mode") { await openMode(entry.mode!); return; }
+  if (entry.kind === "directory") {
+    if (!directoryResult?.path || directoryResult.error) throw new Error(directoryResult?.error ?? "请等待目录预览完成后再打开");
+    await tauri.directoryOpen(directoryResult.target, directoryResult.path, methodId);
+    return;
+  }
   if (!entry.available) { await openMode("tool-manager", entry.id); return; }
   const status = entry.kind === "custom" ? await tauri.customToolOpen(entry.exePath!) : await tauri.toolLaunch(entry.toolId!);
   // Closing the panel would leave no sign that the existing window could not be shown.

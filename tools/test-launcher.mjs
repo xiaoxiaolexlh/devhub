@@ -10,6 +10,7 @@ const calls = [];
 const api = {
   customToolOpen: async (path) => { calls.push(["custom", path]); return "focused"; },
   toolLaunch: async (id) => { calls.push(["tool", id]); },
+  directoryOpen: async (...args) => { calls.push(["directory", ...args]); },
 };
 const cache = new Map();
 function load(file) {
@@ -28,6 +29,7 @@ function load(file) {
   return exports;
 }
 const helper = load("src/lib/launcher.ts");
+const directories = load("src/lib/directories.ts");
 const { APP_MODES } = load("src/lib/modes.ts");
 const tool = (patch = {}) => ({ id: "everything", name: "Everything", description: "文件搜索", groupName: "系统工具",
   exePath: "D:\\Tools\\Everything.exe", kind: "tool", available: true, status: "打开工具", ...patch });
@@ -220,4 +222,44 @@ test("recent history keeps the latest twelve successful entries and preserves pi
   assert.deepEqual(history.pinned, ["fixed"]);
   helper.writeLauncherHistory(history);
   assert.deepEqual(helper.readLauncherHistory(), history);
+});
+
+test("directory history restores expressions and PATH members without caching resolved locations", () => {
+  const target = { expression: "%userprofile%\\中文 项目" };
+  const item = helper.directoryEntry(target);
+  const history = helper.rememberLauncherEntry({ pinned: [item.id], recent: [] }, item.id);
+  helper.writeLauncherHistory(history);
+  const restored = helper.buildDirectoryEntries(helper.readLauncherHistory()).find((entry) => entry.id === item.id);
+  assert.deepEqual(restored.directory, { expression: "%USERPROFILE%\\中文 项目" });
+  assert.equal(restored.directoryResult, undefined);
+  const member = { expression: "%PATH%", member: "D:\\Tools", scope: "system" };
+  assert.deepEqual(directories.directoryTargetFromId(directories.directoryId(member)), member);
+  assert.equal(directories.directoryTargetFromId("directory:broken"), null);
+  assert.equal(directories.directoryTargetFromId("directory:" + encodeURIComponent('{"expression":1}')), null);
+  assert.equal(directories.directoryTargetFromId("mode:settings"), null);
+});
+
+test("common directories support Chinese and aliases and do not duplicate differently cased variables", () => {
+  const id = directories.directoryId({ expression: " %temp% " });
+  const entries = helper.buildDirectoryEntries({ pinned: [id], recent: [id] });
+  assert.equal(entries.filter((entry) => entry.id === id).length, 1);
+  assert.equal(helper.filterLauncherEntries(entries, "临时文件")[0].directory.expression, "%TEMP%");
+  assert.equal(helper.filterLauncherEntries(entries, "desktop")[0].directory.expression, "known:desktop");
+  for (const value of ["%temp%", "%userprofile%\\.codex", '"D:\\中文 空格"', "\\\\server\\share", "C:/Projects"]) {
+    assert(directories.isDirectoryQuery(value), value);
+  }
+  for (const value of ["Everything", "临时文件", "cmd /c echo hello", "https://example.com"]) {
+    assert(!directories.isDirectoryQuery(value), value);
+  }
+});
+
+test("directory activation requires a valid preview and never falls through to tool launch", async () => {
+  calls.length = 0; modeCalls.length = 0;
+  const item = helper.directoryEntry({ expression: "%TEMP%" });
+  await assert.rejects(helper.activateLauncherEntry(item, openMode), /预览/);
+  const preview = { target: item.directory, path: "D:\\Temp", error: null };
+  await helper.activateLauncherEntry(item, openMode, preview, "workspace");
+  assert.deepEqual(calls, [["directory", item.directory, "D:\\Temp", "workspace"]]);
+  assert.deepEqual(modeCalls, []);
+  await assert.rejects(helper.activateLauncherEntry(item, openMode, { ...preview, error: "目录不存在" }), /不存在/);
 });

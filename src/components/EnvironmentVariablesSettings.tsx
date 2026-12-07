@@ -8,6 +8,9 @@ import {
 } from "@/components/ui/Dialog";
 import { cn } from "@/lib/utils";
 import { isEditableEnvironmentVariable, linesToPath, pathToLines, validateEnvironmentVariable } from "@/lib/environment";
+import { emit } from "@tauri-apps/api/event";
+import { EnvironmentDirectoryButton } from "@/components/EnvironmentDirectoryButton";
+import { isDirectoryQuery } from "@/lib/directories";
 import {
   tauri, type EnvironmentChangeResult, type EnvironmentScope,
   type EnvironmentSnapshot, type EnvironmentVariable,
@@ -78,6 +81,7 @@ export function EnvironmentVariablesSettings() {
   }
 
   function showChangeResult(result: EnvironmentChangeResult, text: string) {
+    void emit("devhub:environment-changed").catch(() => { /* Directory opens also resolve afresh. */ });
     setNotice({
       tone: result.notification_sent ? "success" : "warning",
       text: result.notification_sent
@@ -188,7 +192,7 @@ export function EnvironmentVariablesSettings() {
             <thead className="sticky top-0 z-10 bg-bg-muted text-fg-muted"><tr>
               <th className="w-[28%] px-3 py-2 font-medium">变量名</th>
               <th className="px-3 py-2 font-medium">变量值</th>
-              <th className="w-28 px-3 py-2 text-right font-medium">操作</th>
+              <th className="w-36 px-3 py-2 text-right font-medium">操作</th>
             </tr></thead>
             <tbody>{variables.map((entry) => {
               const writable = snapshot?.writable && isEditableEnvironmentVariable(entry);
@@ -202,6 +206,8 @@ export function EnvironmentVariablesSettings() {
                     {entry.value_type === 2 && <span className="mt-1 inline-block text-[10px] text-fg-subtle">可展开变量引用</span>}
                   </td>
                   <td className="px-2 py-2 align-top"><div className="flex justify-end gap-1">
+                    {isEditableEnvironmentVariable(entry) && (isDirectoryQuery(entry.value) || entry.name.toLowerCase() === "path") &&
+                      <EnvironmentDirectoryButton key={`${scope}:${entry.name}:${entry.value}:${entry.value_type}`} target={{ expression: `%${entry.name}%`, scope }} disabled={busy} />}
                     <Button size="sm" variant="ghost" disabled={busy} aria-label={`${writable ? "编辑" : "查看"} ${entry.name}`} onClick={() => openEditor(entry)}>
                       <Pencil className="h-3 w-3" />{writable ? "编辑" : "查看"}
                     </Button>

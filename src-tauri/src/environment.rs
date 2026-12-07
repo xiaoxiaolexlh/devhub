@@ -2,7 +2,7 @@
 //! the source of truth, and never expand %VAR% references while reading/writing.
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EnvironmentScope {
     User,
@@ -29,6 +29,14 @@ pub struct EnvironmentChangeResult {
 
 const STRING: u32 = 1;
 const EXPAND_STRING: u32 = 2;
+
+pub(crate) fn read_variable(scope: EnvironmentScope, name: &str) -> Result<EnvironmentVariable, String> {
+    platform::list(scope)?
+        .variables
+        .into_iter()
+        .find(|entry| entry.name.eq_ignore_ascii_case(name))
+        .ok_or_else(|| format!("环境变量不存在：%{name}%"))
+}
 
 fn validate_name(name: &str) -> Result<(), String> {
     if name.trim().is_empty() || name.contains(['=', '\0']) {

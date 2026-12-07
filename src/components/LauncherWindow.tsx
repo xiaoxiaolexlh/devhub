@@ -11,6 +11,7 @@ export function LauncherWindow() {
   const [error, setError] = useState<string | null>(null);
   const refreshTheme = useCallback(async () => {
     const settings = await tauri.getSettings();
+    useApp.setState({ settings });
     useApp.getState().applyTheme(settings.theme);
   }, []);
   useEffect(() => {
