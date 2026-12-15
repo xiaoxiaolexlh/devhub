@@ -42,7 +42,7 @@ function pageHandlers(api, initialTools = [], openUrl = async () => {}, confirm 
   const pageUrl = new URL("../src/components/ToolManagerPage.tsx", import.meta.url);
   const source = ts.createSourceFile("ToolManagerPage.tsx", fs.readFileSync(pageUrl, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const page = source.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "ToolManagerPage");
-  const names = new Set(["load", "checkUpdates", "mergeItem", "install", "openHomepage", "launch", "openCustom"]);
+  const names = new Set(["load", "checkUpdates", "mergeItem", "install", "openHomepage", "downloadOfficialInstaller", "launch", "openCustom"]);
   const handlers = page.body.statements.filter((node) => ts.isFunctionDeclaration(node) && names.has(node.name?.text));
   assert.equal(handlers.length, names.size);
   const printer = ts.createPrinter();
@@ -59,7 +59,7 @@ function pageHandlers(api, initialTools = [], openUrl = async () => {}, confirm 
   const run = new Function("tauri", "toolStateErrorMessage", "toolInstallErrorMessage", "toolOpenNotice", "updateToolSafely", "bindings", "openUrl", "confirm", `
     const { ${Object.keys(bindings).join(", ")} } = bindings;
     ${handlersJs}
-    return { load, checkUpdates, install, openHomepage, launch, openCustom };
+    return { load, checkUpdates, install, openHomepage, downloadOfficialInstaller, launch, openCustom };
   `)(api, toolStateErrorMessage, toolInstallErrorMessage, toolOpenNotice, updateToolSafely, bindings, openUrl, confirm);
   return { ...run, state };
 }
@@ -199,6 +199,37 @@ test("an external browser failure is surfaced instead of becoming an unhandled r
   await page.openHomepage({ name: "图吧工具箱", homepage: "https://www.tbtool.cn", manualDownload: true });
   assert.deepEqual(page.state.notice, {
     tone: "error", text: "无法打开「图吧工具箱」官网: Error: browser failed",
+  });
+});
+
+test("an official installer opens the latest URL without managed installation or state changes", async () => {
+  const urls = [];
+  const tool = {
+    id: "deepseek-harness", name: "DeepSeek Harness", manualDownload: true,
+    homepage: "https://www.deepseek.com/zh/harness/",
+    officialDownloadUrl: "https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe",
+  };
+  const page = pageHandlers({}, [tool], async (url) => { urls.push(url); });
+  page.state.notice = { tone: "error", text: "已有安装记录错误" };
+  await page.downloadOfficialInstaller(tool);
+  await page.openHomepage(tool);
+  assert.deepEqual(urls, [tool.officialDownloadUrl, tool.homepage]);
+  assert.deepEqual(page.state.tools, [tool]);
+  assert.deepEqual(page.state.notice, { tone: "error", text: "已有安装记录错误" });
+  assert.deepEqual(page.state.busyIds, []);
+  await page.downloadOfficialInstaller({ ...tool, manualDownload: false });
+  await page.downloadOfficialInstaller({ ...tool, officialDownloadUrl: "" });
+  assert.equal(urls.length, 2);
+});
+
+test("official installer link failures are reported with the tool name", async () => {
+  const page = pageHandlers({}, [], async () => { throw new Error("browser failed"); });
+  await page.downloadOfficialInstaller({
+    name: "DeepSeek Harness", manualDownload: true,
+    officialDownloadUrl: "https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe",
+  });
+  assert.deepEqual(page.state.notice, {
+    tone: "error", text: "无法打开「DeepSeek Harness」下载链接: Error: browser failed",
   });
 });
 

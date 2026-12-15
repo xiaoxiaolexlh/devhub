@@ -727,6 +727,7 @@ export interface ToolListItem {
   description: string;
   homepage: string;
   manualDownload: boolean;
+  officialDownloadUrl: string;
   installed: boolean;
   version: string;
   exePath: string;

@@ -19,7 +19,7 @@ mod launch;
 /// 如何解析远端最新版本。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum VersionSource {
-    /// 由用户访问官网手动下载,不提供自动版本检查或托管安装。
+    /// 由用户通过官方下载链接或官网手动下载,不提供自动版本检查或托管安装。
     Manual,
     /// `update_url` 为 geek 管道格式: build|version|changelog...
     UpdateTxt,
@@ -64,6 +64,7 @@ struct ToolSpec {
     /// 工具分组 id,必须取自 TOOL_GROUPS;新增工具优先归入已有分组,都不合适再新建分组。
     group: String,
     description: String,
+    /// Manual 时可填写官方固定最新版安装包链接,留空则只提供官网入口。
     download_url: String,
     /// UpdateTxt / LatestJson / KeyValueTxt 时使用;RedirectFilename 时可空。
     update_url: String,
@@ -209,6 +210,70 @@ fn registry() -> Vec<ToolSpec> {
             raw_exe: false,
             preserved_dirs: &[],
             homepage: "https://ccswitch.io".into(),
+        },
+        ToolSpec {
+            id: "zcode".into(),
+            name: "ZCode".into(),
+            group: "ai".into(),
+            description: "智谱 AI 编程工作台,请前往官网下载 Windows 安装包。".into(),
+            download_url: String::new(),
+            update_url: String::new(),
+            fallback_page_url: String::new(),
+            version_source: VersionSource::Manual,
+            exe_entry: String::new(),
+            extra_entries: vec![],
+            extract_all: false,
+            raw_exe: false,
+            preserved_dirs: &[],
+            homepage: "https://zcode.z.ai/cn/".into(),
+        },
+        ToolSpec {
+            id: "workbuddy-cn".into(),
+            name: "WorkBuddy 国内版".into(),
+            group: "ai".into(),
+            description: "腾讯 AI 桌面工作助手国内版,请前往国内官网下载 Windows 安装包。".into(),
+            download_url: String::new(),
+            update_url: String::new(),
+            fallback_page_url: String::new(),
+            version_source: VersionSource::Manual,
+            exe_entry: String::new(),
+            extra_entries: vec![],
+            extract_all: false,
+            raw_exe: false,
+            preserved_dirs: &[],
+            homepage: "https://www.workbuddy.cn/".into(),
+        },
+        ToolSpec {
+            id: "workbuddy-global".into(),
+            name: "WorkBuddy 国际版".into(),
+            group: "ai".into(),
+            description: "腾讯 AI 桌面工作助手国际版,请前往国际官网下载 Windows 安装包。".into(),
+            download_url: String::new(),
+            update_url: String::new(),
+            fallback_page_url: String::new(),
+            version_source: VersionSource::Manual,
+            exe_entry: String::new(),
+            extra_entries: vec![],
+            extract_all: false,
+            raw_exe: false,
+            preserved_dirs: &[],
+            homepage: "https://www.workbuddy.ai/".into(),
+        },
+        ToolSpec {
+            id: "deepseek-harness".into(),
+            name: "DeepSeek Harness".into(),
+            group: "ai".into(),
+            description: "DeepSeek AI 编程与桌面助手,提供官方最新版 Windows x64 安装包,下载后自行安装。".into(),
+            download_url: "https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe".into(),
+            update_url: String::new(),
+            fallback_page_url: String::new(),
+            version_source: VersionSource::Manual,
+            exe_entry: String::new(),
+            extra_entries: vec![],
+            extract_all: false,
+            raw_exe: false,
+            preserved_dirs: &[],
+            homepage: "https://www.deepseek.com/zh/harness/".into(),
         },
         ToolSpec {
             id: "notepad--".into(),
@@ -452,6 +517,7 @@ pub struct ToolListItem {
     pub description: String,
     pub homepage: String,
     pub manual_download: bool,
+    pub official_download_url: String,
     pub installed: bool,
     pub version: String,
     pub exe_path: String,
@@ -525,6 +591,11 @@ fn build_item(spec: &ToolSpec, state: &ToolsState) -> ToolListItem {
         description: spec.description.clone(),
         homepage: spec.homepage.clone(),
         manual_download,
+        official_download_url: if manual_download {
+            spec.download_url.clone()
+        } else {
+            String::new()
+        },
         installed: st.is_some(),
         version: st.map(|s| s.version.clone()).unwrap_or_default(),
         exe_path: st.map(|s| s.exe_path.clone()).unwrap_or_default(),
@@ -1871,25 +1942,29 @@ mod tests {
 
     #[test]
     fn manual_tools_never_display_stale_managed_installation_state() {
-        let spec = find_spec("tbtool").unwrap();
-        let mut state = ToolsState::default();
-        state.tools.insert(spec.id.clone(), ToolState {
-            version: "old version".into(),
-            exe_path: "old.exe".into(),
-            installed_at: "old install time".into(),
-            last_checked: "old check time".into(),
-        });
-        let item = build_item(&spec, &state);
-        assert!(item.manual_download);
-        assert!(!item.installed);
-        assert!(!item.has_update);
-        assert!(item.version.is_empty());
-        assert!(item.exe_path.is_empty());
-        assert!(item.installed_at.is_empty());
-        assert!(item.last_checked.is_empty());
-        assert!(item.latest_version.is_empty());
-        assert!(item.changelog.is_empty());
-        assert_eq!(state.tools["tbtool"].version, "old version");
+        for spec in registry().into_iter().filter(|s| s.version_source == VersionSource::Manual) {
+            let mut state = ToolsState::default();
+            state.tools.insert(spec.id.clone(), ToolState {
+                version: "old version".into(),
+                exe_path: "old.exe".into(),
+                installed_at: "old install time".into(),
+                last_checked: "old check time".into(),
+            });
+            let item = build_item(&spec, &state);
+            assert!(item.manual_download);
+            assert_eq!(item.official_download_url, spec.download_url);
+            assert_eq!(item.homepage, spec.homepage);
+            assert_eq!(serde_json::to_value(&item).unwrap()["officialDownloadUrl"], spec.download_url);
+            assert!(!item.installed);
+            assert!(!item.has_update);
+            assert!(item.version.is_empty());
+            assert!(item.exe_path.is_empty());
+            assert!(item.installed_at.is_empty());
+            assert!(item.last_checked.is_empty());
+            assert!(item.latest_version.is_empty());
+            assert!(item.changelog.is_empty());
+            assert_eq!(state.tools[&spec.id].version, "old version");
+        }
     }
 
     #[test]
@@ -1898,21 +1973,28 @@ mod tests {
         assert!(error.contains("手动下载"));
         assert!(error.contains("https://www.tbtool.cn"));
         assert!(find_managed_spec("missing").unwrap_err().contains("工具不存在"));
-        for spec in registry().into_iter().filter(|s| s.id != "tbtool") {
-            assert!(find_managed_spec(&spec.id).is_ok());
-            assert!(!build_item(&spec, &ToolsState::default()).manual_download);
+        for spec in registry() {
+            if spec.version_source == VersionSource::Manual {
+                assert!(find_managed_spec(&spec.id).unwrap_err().contains(&spec.homepage));
+            } else {
+                assert!(find_managed_spec(&spec.id).is_ok());
+                let item = build_item(&spec, &ToolsState::default());
+                assert!(!item.manual_download);
+                assert!(item.official_download_url.is_empty());
+            }
         }
     }
 
     #[test]
     fn manual_tool_commands_stop_before_network_or_managed_state_access() {
         tauri::async_runtime::block_on(async {
-            let spec = find_spec("tbtool").unwrap();
-            assert!(resolve_latest(&spec).await.unwrap_err().contains("手动下载"));
-            let error = tool_check_updates("tbtool".into()).await.unwrap_err();
-            assert!(matches!(error, ToolCheckError::Update(message) if message.contains("手动下载")));
-            assert!(tool_launch("tbtool".into()).await.unwrap_err().contains("手动下载"));
-            assert!(tool_open_dir("tbtool".into()).await.unwrap_err().contains("手动下载"));
+            for spec in registry().into_iter().filter(|s| s.version_source == VersionSource::Manual) {
+                assert!(resolve_latest(&spec).await.unwrap_err().contains("手动下载"));
+                let error = tool_check_updates(spec.id.clone()).await.unwrap_err();
+                assert!(matches!(error, ToolCheckError::Update(message) if message.contains("手动下载")));
+                assert!(tool_launch(spec.id.clone()).await.unwrap_err().contains("手动下载"));
+                assert!(tool_open_dir(spec.id).await.unwrap_err().contains("手动下载"));
+            }
         });
     }
 
@@ -2370,6 +2452,10 @@ mod tests {
             ("dbx", "database"),
             ("cc-switch", "ai"),
             ("magpie", "ai"),
+            ("zcode", "ai"),
+            ("workbuddy-cn", "ai"),
+            ("workbuddy-global", "ai"),
+            ("deepseek-harness", "ai"),
             ("notepad--", "editor"),
         ] {
             assert_eq!(find_spec(id).unwrap().group, group, "工具 {id} 分组不符");

@@ -23,7 +23,7 @@
 - **系统设置** — 管理 Windows 用户/系统环境变量、系统文件夹位置和一键关闭显示器。
 - **目录速达** — 在快捷面板（默认 `Ctrl+Alt+Space`，应用内 `Ctrl+K`）输入 `%temp%`、变量子目录或完整路径，也可搜索“临时文件”“下载”等常用目录；支持路径预览、打开方式选择、复制、固定和最近使用，`%PATH%` 可逐项选择。
 - **资源管理器右键菜单** — 在「系统设置」中启用 Windows 11 第一层菜单「通过 DevHub 打开」，将文件、文件夹或当前文件夹交给内置工作区。
-- **工具管理** — 内置工具注册表，一键下载官方便携版、检查更新并直接打开（Geek Uninstaller、Everything、GoNavi、DBX、WizTree、Hiddify、CC Switch、Magpie、Notepad--、Winc、Huncrow、Argus、Arke、NyaTerm、Win顺、Tools3000），并按「系统工具 / 数据库工具 / AI 工具 / 文本编辑器」分组筛选；图吧工具箱等手动下载工具提供官网入口。
+- **工具管理** — 内置工具注册表，一键下载官方便携版、检查更新并直接打开（Geek Uninstaller、Everything、GoNavi、DBX、WizTree、Hiddify、CC Switch、Magpie、Notepad--、Winc、Huncrow、Argus、Arke、NyaTerm、Win顺、Tools3000），并按「系统工具 / 数据库工具 / AI 工具 / 文本编辑器」分组筛选；ZCode、WorkBuddy 国内版/国际版、DeepSeek Harness 和图吧工具箱提供官方下载入口。
 
 ## 默认扩展目录
 
@@ -178,6 +178,10 @@
 | Hiddify | 基于 sing-box 的多平台代理客户端（自动选点、TUN 模式、订阅管理，免费开源） |
 | CC Switch | Claude Code / Codex 等 AI CLI 的供应商与配置切换 |
 | Magpie | AI 代理网关，将 Claude Code、Codex、Gemini CLI 等代理路由到任意模型/供应商（协议互转、多 key 轮换、自动故障转移） |
+| ZCode | 智谱 AI 编程工作台，归入「AI 工具」，前往 https://zcode.z.ai/cn/ 下载 |
+| WorkBuddy 国内版 | 腾讯 AI 桌面工作助手国内版，归入「AI 工具」，前往 https://www.workbuddy.cn/ 下载 |
+| WorkBuddy 国际版 | 腾讯 AI 桌面工作助手国际版，归入「AI 工具」，前往 https://www.workbuddy.ai/ 下载 |
+| DeepSeek Harness | DeepSeek AI 编程与桌面助手，归入「AI 工具」，通过官方固定地址下载最新版 Windows x64 安装包，并保留官网入口 |
 | Notepad-- | 轻量开源文本编辑器（类 Notepad++，支持多标签、列编辑、Lua 插件） |
 | Winc | 轻量开源桌面编辑器（大文件编辑、Markdown 预览、Git、内置终端、SSH 远程），Windows 10 1809+ x64 便携版，归入「文本编辑器」 |
 | Huncrow | 开源原生代码编辑器（LSP 代码智能、Git、Markdown 预览、内置终端），Windows x64 便携版，归入「文本编辑器」 |
@@ -190,7 +194,8 @@
 
 说明：
 
-- 标记「手动下载」的工具仅打开官网，不执行自动下载或更新检查，也不显示托管安装状态；下载后可通过「自定义工具」添加本地 `.exe` 文件。
+- 标记「手动下载」的工具通过浏览器打开官方最新版安装包或官网，不执行托管安装或更新检查，也不显示托管安装状态；安装或解压后可通过「自定义工具」添加程序的 `.exe` 文件。
+- 有官方固定最新版下载地址时显示「下载最新版」，并保留独立的「主页」按钮；未确认固定地址时显示「前往官网下载」。DeepSeek Harness 使用 `https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe`；ZCode 和 WorkBuddy 两版使用各自官网，避免写死带版本号的安装包地址。
 - 自动下载工具的版本号来自各工具官方更新源（官网 update.txt / 版本接口 / GitHub releases），进入页面时自动在后台检查一次，也可手动「检查更新」。
 - 下载为流式下载并显示进度；失败时不留半成品文件。
 - Arke 每次下载或更新时从 GitHub `releases/latest` 获取最新正式版，下载官方单文件便携版 `arke-<版本号>.exe` 并保存为 `arke.exe`；设置由 Arke 存放在 `%APPDATA%\Arke`，缓存和索引存放在 `%LOCALAPPDATA%\Arke`。

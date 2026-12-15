@@ -392,6 +392,15 @@ export function ToolManagerPage({ onOpenSettings }: Props) {
     }
   }
 
+  async function downloadOfficialInstaller(tool: ToolListItem) {
+    if (!tool.manualDownload || !tool.officialDownloadUrl) return;
+    try {
+      await openUrl(tool.officialDownloadUrl);
+    } catch (error) {
+      setNotice({ tone: "error", text: `无法打开「${tool.name}」下载链接: ${String(error)}` });
+    }
+  }
+
   async function restartElevated() {
     setRestarting(true);
     try {
@@ -519,7 +528,9 @@ export function ToolManagerPage({ onOpenSettings }: Props) {
                     checking={checkingIds.includes(tool.id)}
                     busy={busyIds.includes(tool.id)}
                     progress={progressById[tool.id] ?? null}
-                    onDownload={() => void install(tool.id, "download")}
+                    onDownload={() => tool.manualDownload
+                      ? void downloadOfficialInstaller(tool)
+                      : void install(tool.id, "download")}
                     onUpdate={() => void install(tool.id, "update")}
                     onLaunch={() => void launch(tool.id)}
                     onOpenDir={() => void openDir(tool.id)}
@@ -566,6 +577,7 @@ function ToolCard({
 }: ToolCardProps) {
   const [changelogOpen, setChangelogOpen] = useState(false);
   const manualDownload = tool.manualDownload;
+  const officialDownload = manualDownload && !!tool.officialDownloadUrl;
   const installed = !manualDownload && tool.installed;
   const showUpdate = installed && tool.hasUpdate;
   const checkingVersion = !manualDownload && checking && !tool.latestVersion;
@@ -603,7 +615,7 @@ function ToolCard({
                 : "便携版,下载后存放在本应用数据目录,双击卡片即可打开。")}
           </p>
         </div>
-        {!manualDownload && (
+        {(!manualDownload || officialDownload) && (
           <Button variant="ghost" size="sm" onClick={onHomepage} title="访问官网">
             <ExternalLink className="h-3.5 w-3.5" />
             主页
@@ -633,12 +645,17 @@ function ToolCard({
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {manualDownload ? (
             <>
-              <Button variant="primary" size="sm" onClick={onHomepage} title={tool.homepage}>
-                <ExternalLink className="h-3.5 w-3.5" />
-                前往官网下载
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={officialDownload ? onDownload : onHomepage}
+                title={officialDownload ? tool.officialDownloadUrl : tool.homepage}
+              >
+                {officialDownload ? <Download className="h-3.5 w-3.5" /> : <ExternalLink className="h-3.5 w-3.5" />}
+                {officialDownload ? "下载最新版" : "前往官网下载"}
               </Button>
               <span className="text-xs text-fg-muted">
-                下载后可在「自定义工具」中添加 .exe 文件
+                安装或解压后可在「自定义工具」中添加程序 .exe
               </span>
             </>
           ) : !installed ? (

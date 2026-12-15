@@ -37,6 +37,7 @@ const { ToolCard } = exports;
 const manualTool = {
   id: "tbtool", name: "图吧工具箱", group: "system", groupName: "系统工具",
   description: "请前往官网自行下载。", homepage: "https://www.tbtool.cn", manualDownload: true,
+  officialDownloadUrl: "",
   installed: false, version: "", exePath: "", installedAt: "", lastChecked: "",
   hasUpdate: false, latestVersion: "", changelog: [],
 };
@@ -84,6 +85,21 @@ test("manual tools cannot show stale managed versions, progress, or update actio
   assert.match(view.html, /请前往官网自行下载/);
   assert.doesNotMatch(view.html, /old-version|new-version|下载中|检查更新中|更新内容|已是最新版本|本应用数据目录/);
   assert.doesNotMatch(card({}, { checking: true }).html, /检查更新中/);
+});
+
+test("an official latest installer offers a separate download action and homepage", () => {
+  const latestUrl = "https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe";
+  const view = card({
+    name: "DeepSeek Harness", officialDownloadUrl: latestUrl,
+    installed: true, version: "stale", hasUpdate: true, latestVersion: "stale-latest",
+  }, { checking: true, busy: true, progress: { percent: 50 } });
+  assert.deepEqual(view.buttons.map(text), ["主页", "下载最新版"]);
+  assert.equal(view.buttons[1].props.title, latestUrl);
+  view.buttons[0].props.onClick();
+  view.buttons[1].props.onClick();
+  assert.deepEqual(view.calls, ["Homepage", "Download"]);
+  assert.match(view.html, /安装或解压后/);
+  assert.doesNotMatch(view.html, /stale|已安装|检查更新中|下载中|打开目录/);
 });
 
 test("an uninstalled managed tool still exposes homepage and automatic download", () => {
