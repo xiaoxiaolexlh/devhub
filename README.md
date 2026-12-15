@@ -23,7 +23,7 @@
 - **系统设置** — 管理 Windows 用户/系统环境变量、系统文件夹位置和一键关闭显示器。
 - **目录速达** — 在快捷面板（默认 `Ctrl+Alt+Space`，应用内 `Ctrl+K`）输入 `%temp%`、变量子目录或完整路径，也可搜索“临时文件”“下载”等常用目录；支持路径预览、打开方式选择、复制、固定和最近使用，`%PATH%` 可逐项选择。
 - **资源管理器右键菜单** — 在「系统设置」中启用 Windows 11 第一层菜单「通过 DevHub 打开」，将文件、文件夹或当前文件夹交给内置工作区。
-- **工具管理** — 内置工具注册表，一键下载官方便携版、检查更新并直接打开（Geek Uninstaller、Everything、GoNavi、DBX、WizTree、Hiddify、CC Switch、Magpie、Notepad--、Winc、Argus、Arke、NyaTerm、Win顺、Tools3000），并按「系统工具 / 数据库工具 / AI 工具 / 文本编辑器」分组筛选；图吧工具箱等手动下载工具提供官网入口。
+- **工具管理** — 内置工具注册表，一键下载官方便携版、检查更新并直接打开（Geek Uninstaller、Everything、GoNavi、DBX、WizTree、Hiddify、CC Switch、Magpie、Notepad--、Winc、Huncrow、Argus、Arke、NyaTerm、Win顺、Tools3000），并按「系统工具 / 数据库工具 / AI 工具 / 文本编辑器」分组筛选；图吧工具箱等手动下载工具提供官网入口。
 
 ## 默认扩展目录
 
@@ -180,6 +180,7 @@
 | Magpie | AI 代理网关，将 Claude Code、Codex、Gemini CLI 等代理路由到任意模型/供应商（协议互转、多 key 轮换、自动故障转移） |
 | Notepad-- | 轻量开源文本编辑器（类 Notepad++，支持多标签、列编辑、Lua 插件） |
 | Winc | 轻量开源桌面编辑器（大文件编辑、Markdown 预览、Git、内置终端、SSH 远程），Windows 10 1809+ x64 便携版，归入「文本编辑器」 |
+| Huncrow | 开源原生代码编辑器（LSP 代码智能、Git、Markdown 预览、内置终端），Windows x64 便携版，归入「文本编辑器」 |
 | Argus | 现代 Windows 任务管理器（进程、性能、服务、启动项、网络连接与历史回溯，免安装单文件版） |
 | Arke | 开源 Windows 文件管理器（多标签、双栏浏览、全盘文件搜索），Windows 10/11 x64 单文件便携版，归入「系统工具」 |
 | NyaTerm | 开源远程终端与服务器管理工具（SSH、SFTP、串口、RDP/VNC、分屏、AI 助手），Windows x64 便携版，归入「系统工具」 |
@@ -197,6 +198,7 @@
 - Win顺使用 GitHub 官方完整便携包，保留 Qt 运行库、插件和 `data/` 便携模式目录；更新时保留 `data/` 中的设置、索引和剪贴板历史，运行中更新沿用保存提醒和正常关闭流程。
 - Tools3000 使用 GitHub 官方完整便携包，保留运行库、辅助程序和 `portable.flag` 便携标记；更新时保留 `data/` 中的配置、剪贴板历史和 OCR 模型，运行中更新沿用保存提醒和正常关闭流程。
 - Winc 使用 GitHub 官方完整便携包，保留终端辅助程序、运行库和 `data/` 便携模式目录；更新时保留 `data/` 中的设置和状态，运行中更新沿用保存提醒和正常关闭流程。
+- Huncrow 从 GitHub `releases/latest` 获取最新正式版，使用官方 Windows x64 完整便携包，保留 `ghostty-vt.dll`、`.mygo-files`、图标和许可证；设置默认存放在 `%APPDATA%\Huncrow`，运行中更新沿用保存提醒和正常关闭流程。
 - 打开工具时先按完整 EXE 路径检查运行实例，已运行则切换到已有窗口（包括普通权限下最小化的已提权工具），并确认窗口确实到了前台才提示「已切换」；只在托盘运行或无响应时提示从任务栏或托盘切换，避免重复启动。
 - 需要管理员权限的工具（如 Geek Uninstaller）新启动时会触发 UAC 弹窗；等待 UAC 确认或刚启动、窗口尚未出现时再次点击只提示「正在启动」，不会再弹一次。取消 UAC 会提示已取消。使用右上角「管理员重启」后本会话内不再弹窗。
 

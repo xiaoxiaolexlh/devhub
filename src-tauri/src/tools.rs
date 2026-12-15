@@ -252,6 +252,25 @@ fn registry() -> Vec<ToolSpec> {
             homepage: "https://winc.si".into(),
         },
         ToolSpec {
+            id: "huncrow".into(),
+            name: "Huncrow".into(),
+            group: "editor".into(),
+            description: "开源原生代码编辑器,支持 LSP 代码智能、Git、Markdown 预览和内置终端,Windows x64 便携版。".into(),
+            download_url:
+                "https://github.com/Licoy/huncrow/releases/download/{tag}/huncrow-{version}-windows-amd64-portable.zip"
+                    .into(),
+            update_url: "https://github.com/Licoy/huncrow/releases/latest".into(),
+            fallback_page_url: String::new(),
+            version_source: VersionSource::RedirectTag,
+            exe_entry: "Huncrow.exe".into(),
+            // ghostty-vt.dll、.mygo-files、图标和许可证需随主程序完整保留。
+            extra_entries: vec![],
+            extract_all: true,
+            raw_exe: false,
+            preserved_dirs: &[],
+            homepage: "https://github.com/Licoy/huncrow".into(),
+        },
+        ToolSpec {
             id: "hiddify".into(),
             name: "Hiddify".into(),
             group: "system".into(),
