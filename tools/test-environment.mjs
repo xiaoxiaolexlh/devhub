@@ -61,6 +61,7 @@ function harness(api = {}, overrides = {}) {
   const calls = [];
   const context = {
     ...state, ...helpers,
+    emit: async () => {},
     scopeLabel: (scope) => scope === "user" ? "用户变量" : "系统变量",
     tauri: {
       environmentList: async (scope) => { calls.push(["list", scope]); return { writable: true, variables: [] }; },
