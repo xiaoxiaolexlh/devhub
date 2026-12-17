@@ -9,7 +9,7 @@ export type AppMode =
   | "node-services"
   | "directory-cleaner"
   | "ai-configs"
-  | "ai-agents"
+  | "cli-tools"
   | "terminal-manager"
   | "powershell-history"
   | "tool-manager"
@@ -100,7 +100,7 @@ function isAppMode(mode: string | null): mode is AppMode {
     mode === "node-services" ||
     mode === "directory-cleaner" ||
     mode === "ai-configs" ||
-    mode === "ai-agents" ||
+    mode === "cli-tools" ||
     mode === "terminal-manager" ||
     mode === "powershell-history" ||
     mode === "tool-manager" ||

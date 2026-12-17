@@ -1,4 +1,4 @@
-mod ai_agents;
+mod cli_tools;
 mod ai_connections;
 mod ai_edge;
 mod cleaner;
@@ -22,9 +22,8 @@ mod tools;
 
 use tauri::Manager;
 
-use ai_agents::{
-    ai_agent_check_node, ai_agent_install, ai_agent_latest_versions, ai_agent_list,
-    ai_agent_task_clear, ai_agent_task_list, ai_agent_task_stop, ai_agent_uninstall,
+use cli_tools::{
+    cli_tool_list, cli_tool_run, cli_tool_task_clear, cli_tool_task_list, cli_tool_task_stop,
 };
 
 use cleaner::{
@@ -209,14 +208,11 @@ pub fn run() {
             directories::directory_open,
             environment::environment_save,
             environment::environment_delete,
-            ai_agent_check_node,
-            ai_agent_list,
-            ai_agent_latest_versions,
-            ai_agent_install,
-            ai_agent_uninstall,
-            ai_agent_task_list,
-            ai_agent_task_stop,
-            ai_agent_task_clear,
+            cli_tool_list,
+            cli_tool_run,
+            cli_tool_task_list,
+            cli_tool_task_stop,
+            cli_tool_task_clear,
         ])
         .setup(move |app| {
             launcher::setup(app.handle(), &s.launcher)?;

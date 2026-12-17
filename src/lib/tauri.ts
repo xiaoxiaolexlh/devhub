@@ -389,51 +389,48 @@ export interface AiConfigToolFiles {
   files: AiConfigToolFile[];
 }
 
-export interface NodeEnvStatus {
-  available: boolean;
+export interface CliToolInstallation {
+  key: string;
+  path: string;
   version: string | null;
-  error: string | null;
+  source: string;
+  environment: "windows" | "wsl";
+  wsl_distro: string | null;
+  update_command: string | null;
+  uninstall_command: string | null;
 }
 
-export interface AiAgentStatus {
+export interface CliToolStatus {
   id: string;
   name: string;
-  description: string;
-  npm_package: string;
   command: string;
   homepage: string;
-  /** Distribution channel: npm global package or vendor install script. */
-  source: "npm" | "script";
-  /** False only when the npm global-list probe failed (npm missing/broken). */
-  detect_ok: boolean;
-  /** Whether a latest-version source exists for the update badge. */
-  has_update_check: boolean;
-  installed: boolean;
-  installed_version: string | null;
-  /** Full install command shown in the UI and used for install (also updates). */
-  install_command: string;
-  /** Full uninstall command shown in the UI and used for uninstall. */
-  uninstall_command: string;
+  latest_version: string | null;
+  latest_error: string | null;
+  install_windows_command: string;
+  install_wsl_command: string;
+  installations: CliToolInstallation[];
 }
 
-export interface AiAgentLatestVersion {
-  id: string;
-  version: string | null;
-  error: string | null;
+export interface CliToolOverview {
+  tools: CliToolStatus[];
+  wsl_distros: string[];
+  wsl_error: string | null;
+  checked_at: string;
 }
 
-export interface AiAgentRunResult {
+export interface CliToolRunResult {
   task_id: string;
-  agent_id: string;
+  tool_id: string;
+  action: string;
   command: string;
   error: string | null;
 }
 
-export interface AiAgentTaskState {
+export interface CliToolTaskState {
   task_id: string;
-  agent_id: string;
-  /** "install" for npm install, "uninstall" for npm uninstall. */
-  kind: "install" | "uninstall" | string;
+  tool_id: string;
+  action: string;
   command: string;
   running: boolean;
   pid: number | null;
@@ -446,22 +443,22 @@ export interface AiAgentTaskState {
   error: string | null;
 }
 
-export interface AiAgentStopResult {
+export interface CliToolStopResult {
   task_id: string;
   success: boolean;
   error: string | null;
 }
 
-export interface AiAgentLogEvent {
+export interface CliToolLogEvent {
   task_id: string;
-  agent_id: string;
+  tool_id: string;
   stream: "stdout" | "stderr" | string;
   line: string;
 }
 
-export interface AiAgentExitEvent {
+export interface CliToolExitEvent {
   task_id: string;
-  agent_id: string;
+  tool_id: string;
   success: boolean;
   exit_code: number | null;
   error: string | null;
@@ -890,27 +887,30 @@ export const tauri = {
   openAiEdgeManager: () => invoke<void>("ai_edge_open_manager"),
   getAiConfigToolFiles: () =>
     invoke<AiConfigToolFiles[]>("get_ai_config_tool_files"),
-  aiAgentCheckNode: () => invoke<NodeEnvStatus>("ai_agent_check_node"),
-  aiAgentList: () => invoke<AiAgentStatus[]>("ai_agent_list"),
-  aiAgentLatestVersions: () =>
-    invoke<AiAgentLatestVersion[]>("ai_agent_latest_versions"),
-  aiAgentInstall: (agentId: string, version?: string | null) =>
-    invoke<AiAgentRunResult>("ai_agent_install", { agentId, version: version ?? null }),
-  aiAgentUninstall: (agentId: string) =>
-    invoke<AiAgentRunResult>("ai_agent_uninstall", { agentId }),
-  aiAgentTaskList: () => invoke<AiAgentTaskState[]>("ai_agent_task_list"),
-  aiAgentTaskStop: (taskId: string) =>
-    invoke<AiAgentStopResult>("ai_agent_task_stop", { taskId }),
-  aiAgentTaskClear: (taskId: string) =>
-    invoke<void>("ai_agent_task_clear", { taskId }),
-  onAiAgentLog: (handler: (event: AiAgentLogEvent) => void) =>
-    listen<AiAgentLogEvent>("ai-agent-log", (event) =>
-      handler(event.payload),
-    ),
-  onAiAgentExit: (handler: (event: AiAgentExitEvent) => void) =>
-    listen<AiAgentExitEvent>("ai-agent-exit", (event) =>
-      handler(event.payload),
-    ),
+  cliToolList: () => invoke<CliToolOverview>("cli_tool_list"),
+  cliToolRun: (
+    toolId: string,
+    action: "install" | "update" | "uninstall",
+    environment: "windows" | "wsl",
+    wslDistro?: string | null,
+    installationKey?: string | null,
+  ) =>
+    invoke<CliToolRunResult>("cli_tool_run", {
+      toolId,
+      action,
+      environment,
+      wslDistro: wslDistro ?? null,
+      installationKey: installationKey ?? null,
+    }),
+  cliToolTaskList: () => invoke<CliToolTaskState[]>("cli_tool_task_list"),
+  cliToolTaskStop: (taskId: string) =>
+    invoke<CliToolStopResult>("cli_tool_task_stop", { taskId }),
+  cliToolTaskClear: (taskId: string) =>
+    invoke<void>("cli_tool_task_clear", { taskId }),
+  onCliToolLog: (handler: (event: CliToolLogEvent) => void) =>
+    listen<CliToolLogEvent>("cli-tool-log", (event) => handler(event.payload)),
+  onCliToolExit: (handler: (event: CliToolExitEvent) => void) =>
+    listen<CliToolExitEvent>("cli-tool-exit", (event) => handler(event.payload)),
   powerShellHistoryList: () =>
     invoke<PowerShellHistoryFile[]>("powershell_history_list"),
   powerShellHistoryRead: (fileId: string) =>

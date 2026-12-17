@@ -308,7 +308,7 @@ pub fn launcher_open_mode(
             | "node-services"
             | "directory-cleaner"
             | "ai-configs"
-            | "ai-agents"
+            | "cli-tools"
             | "terminal-manager"
             | "powershell-history"
             | "tool-manager"

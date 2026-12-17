@@ -64,7 +64,7 @@ const navigationLayout = (...rows) => rows.flatMap((ids, row) => ids.map((id, co
 const groupedLayout = navigationLayout(
   ["geek", "everything", "settings"],
   ["extensions", "project-configs", "hbuilderx", "node", "cleaner", "ai-configs"],
-  ["ai-agents", "terminal", "tools", "system"],
+  ["cli-tools", "terminal", "tools", "system"],
   ["missing", "manual", "custom"],
 );
 const move = (id, key, layout = groupedLayout) => helper.moveLauncherSelection(layout, id, key)?.id;
@@ -83,7 +83,7 @@ test("horizontal arrows wrap within the current row and vertical arrows wrap bet
   assert.equal(move("hbuilderx", "ArrowRight"), "node");
   assert.equal(move("settings", "ArrowRight"), "geek");
   assert.equal(move("geek", "ArrowLeft"), "settings");
-  assert.equal(move("system", "ArrowRight"), "ai-agents");
+  assert.equal(move("system", "ArrowRight"), "cli-tools");
   assert.equal(move("missing", "ArrowLeft"), "custom");
   assert.equal(move("geek", "ArrowUp"), "missing");
   assert.equal(move("custom", "ArrowDown"), "settings");
@@ -116,7 +116,7 @@ test("a full vertical cycle returns every entry to its starting column in either
 test("wrapping horizontally replaces the old vertical anchor with the new column", () => {
   const shortRow = helper.moveLauncherSelection(groupedLayout, "ai-configs", "ArrowDown");
   const wrapped = helper.moveLauncherSelection(groupedLayout, shortRow.id, "ArrowRight", shortRow.preferredX);
-  assert.equal(wrapped.id, "ai-agents");
+  assert.equal(wrapped.id, "cli-tools");
   assert.equal(helper.moveLauncherSelection(groupedLayout, wrapped.id, "ArrowUp", wrapped.preferredX).id, "extensions");
 });
 
