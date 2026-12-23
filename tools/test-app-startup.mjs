@@ -151,6 +151,16 @@ test("tool-manager becomes ready without scanning or awaiting process detection"
   await settled();
 });
 
+test("a removed workspace saved as the last mode falls back to home", async () => {
+  const h = harness();
+  h.values.set("devhub:last-mode", "cli-tools");
+  await h.store.getState().init();
+  assert.equal(h.store.getState().ready, true);
+  assert.equal(h.store.getState().appMode, "home");
+  assert.equal(h.store.getState().settingsReturnMode, "home");
+  assert.equal(h.calls.scans, 0);
+});
+
 test("mounts share the first scan and reuse the completed snapshot", async () => {
   const pending = deferred();
   const h = harness();

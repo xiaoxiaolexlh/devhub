@@ -47,6 +47,23 @@ test("all home modes automatically join the launcher, independently of the tools
   assert.equal(entries.length, APP_MODES.length + 1);
   assert.equal(entries.find((entry) => entry.mode === "tool-manager").kind, "mode");
 });
+
+test("removed workspaces are absent from home modes and launcher search", () => {
+  assert(!APP_MODES.some((mode) => mode.mode === "cli-tools"));
+  const entries = helper.buildLauncherEntries([]);
+  assert(!entries.some((entry) => entry.id === "mode:cli-tools"));
+  assert.deepEqual(helper.filterLauncherEntries(entries, "CC Switch 工具管理"), []);
+  assert.deepEqual(helper.filterLauncherEntries(entries, "cli-tools"), []);
+});
+
+test("the standalone CC Switch download remains available as a managed tool", () => {
+  const entries = helper.buildLauncherEntries([tool({ id: "cc-switch", name: "CC Switch" })]);
+  const [found] = helper.filterLauncherEntries(entries, "CC Switch");
+  assert.equal(found.id, "tool:cc-switch");
+  assert.equal(found.kind, "tool");
+  assert.equal(found.toolId, "cc-switch");
+});
+
 test("mode, managed and custom ids cannot collide", () => {
   const entries = helper.buildLauncherEntries([tool({ id: "tool-manager" }), tool({ id: "tool-manager", kind: "custom" })]);
   assert.equal(new Set(entries.map((entry) => entry.id)).size, entries.length);
@@ -64,7 +81,7 @@ const navigationLayout = (...rows) => rows.flatMap((ids, row) => ids.map((id, co
 const groupedLayout = navigationLayout(
   ["geek", "everything", "settings"],
   ["extensions", "project-configs", "hbuilderx", "node", "cleaner", "ai-configs"],
-  ["cli-tools", "terminal", "tools", "system"],
+  ["terminal", "powershell-history", "tools", "system"],
   ["missing", "manual", "custom"],
 );
 const move = (id, key, layout = groupedLayout) => helper.moveLauncherSelection(layout, id, key)?.id;
@@ -83,7 +100,7 @@ test("horizontal arrows wrap within the current row and vertical arrows wrap bet
   assert.equal(move("hbuilderx", "ArrowRight"), "node");
   assert.equal(move("settings", "ArrowRight"), "geek");
   assert.equal(move("geek", "ArrowLeft"), "settings");
-  assert.equal(move("system", "ArrowRight"), "cli-tools");
+  assert.equal(move("system", "ArrowRight"), "terminal");
   assert.equal(move("missing", "ArrowLeft"), "custom");
   assert.equal(move("geek", "ArrowUp"), "missing");
   assert.equal(move("custom", "ArrowDown"), "settings");
@@ -116,7 +133,7 @@ test("a full vertical cycle returns every entry to its starting column in either
 test("wrapping horizontally replaces the old vertical anchor with the new column", () => {
   const shortRow = helper.moveLauncherSelection(groupedLayout, "ai-configs", "ArrowDown");
   const wrapped = helper.moveLauncherSelection(groupedLayout, shortRow.id, "ArrowRight", shortRow.preferredX);
-  assert.equal(wrapped.id, "cli-tools");
+  assert.equal(wrapped.id, "terminal");
   assert.equal(helper.moveLauncherSelection(groupedLayout, wrapped.id, "ArrowUp", wrapped.preferredX).id, "extensions");
 });
 

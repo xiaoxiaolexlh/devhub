@@ -27,11 +27,6 @@ const AiConfigPage = lazy(() =>
     default: module.AiConfigPage,
   })),
 );
-const CliToolManagerPage = lazy(() =>
-  import("@/components/CliToolManagerPage").then((module) => ({
-    default: module.CliToolManagerPage,
-  })),
-);
 const ExtensionSyncPage = lazy(() =>
   import("@/components/ExtensionSyncPage").then((module) => ({
     default: module.ExtensionSyncPage,
@@ -295,7 +290,6 @@ function ModeWorkspaces({ mode, onOpenSettings }: { mode: AppMode; onOpenSetting
           entry === "node-services" ? <NodeServicesPage onOpenSettings={onOpenSettings} /> :
           entry === "directory-cleaner" ? <DirectoryCleanerPage onOpenSettings={onOpenSettings} /> :
           entry === "ai-configs" ? <AiConfigPage onOpenSettings={onOpenSettings} /> :
-          entry === "cli-tools" ? <CliToolManagerPage onOpenSettings={onOpenSettings} /> :
           entry === "terminal-manager" ? <TerminalManagerPage onOpenSettings={onOpenSettings} /> :
           entry === "powershell-history" ? <PowerShellHistoryPage onOpenSettings={onOpenSettings} /> :
           entry === "tool-manager" ? <ToolManagerPage onOpenSettings={onOpenSettings} /> :

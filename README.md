@@ -16,7 +16,6 @@
 - **明暗主题** — 跟随系统 / 强制亮 / 强制暗。
 - **目录清理** — 导入或编辑 `cleaner.config.json`，按 profile 预览后执行 `clear` / `remove` 永久清理。
 - **AI 配置管理** — 管理 Claude、Codex、OpenCode、Pi、Grok、ZCode 和自定义工具的配置目录，可用资源管理器或内置工作区打开，并导入导出工具清单。
-- **CC Switch 工具管理** — 接入 CC Switch 收录的 17 种 CLI 工具和 3 种非 CLI 应用（Claude Desktop、WorkBuddy、ZCode），可按 CLI / 非 CLI 分类；CLI 支持 Windows / WSL 安装检测、版本检查、按来源升级/卸载、批量升级和重复安装诊断，非 CLI 提供官方下载安装入口。
 - **AI 终端管理** — 按项目绑定 AI CLI，在独立 Windows Terminal 窗口中统一启动、切换、新开和精确关闭会话，并可按开关为新会话注入多组临时环境变量。
 - **PowerShell 历史** — 搜索并增删改查 PSReadLine 命令历史；保存前自动备份并检测外部修改，不会执行命令。
 - **Node 服务管理** — 添加 Node 项目文件夹，快捷执行 npm / pnpm 等命令并实时查看输出。

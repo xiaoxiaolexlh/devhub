@@ -85,6 +85,7 @@ try {
     const listeners = new Map();
     let id = 0;
     const standalone = new URLSearchParams(location.search).has("launcher");
+    if (!standalone) localStorage.setItem("devhub:last-mode", "cli-tools");
     window.__calls = [];
     window.__shown = true;
     window.__delay = 0;
@@ -179,15 +180,17 @@ try {
   await cdp("Browser.grantPermissions", { origin: new URL(address).origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
   await cdp("Page.navigate", { url: `${address}/?launcher` });
   await wait(`document.getElementById('launcher-tool:everything')`);
-  assert.equal(await evaluate(`document.querySelectorAll('[id^="launcher-mode:"]').length`), 12);
+  assert.equal(await evaluate(`document.querySelectorAll('[id^="launcher-mode:"]').length`), 11);
+  assert.equal(await evaluate(`document.getElementById('launcher-mode:cli-tools')`), null);
   assert.equal(await evaluate(`document.activeElement.getAttribute('aria-label')`), "搜索功能、工具或目录");
   fs.writeFileSync(path.join(output, "panel.png"), Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).data, "base64"));
   check("mode/tool grid and automatic input focus");
 
 
   const directoryId = (expression, extra = {}) => 'directory:' + encodeURIComponent(JSON.stringify({ expression, ...extra }));
-  await evaluate("localStorage.setItem('devhub:launcher-history', JSON.stringify({ pinned: [], recent: ['tool:geek', 'tool:everything', 'mode:settings'] }));");
+  await evaluate("localStorage.setItem('devhub:launcher-history', JSON.stringify({ pinned: ['mode:cli-tools'], recent: ['mode:cli-tools', 'tool:geek', 'tool:everything', 'mode:settings'] }));");
   await show();
+  assert.equal(await evaluate(`document.getElementById('launcher-mode:cli-tools')`), null);
   await expectSelected("tool:geek");
   await press("ArrowLeft"); await expectSelected("mode:settings");
   await press("ArrowRight"); await expectSelected("tool:geek");
@@ -195,7 +198,7 @@ try {
   await press("ArrowDown"); await expectSelected("tool:geek");
   await press("ArrowLeft"); await expectSelected("mode:settings");
   await press("ArrowDown"); await expectSelected("mode:hbuilderx-cli");
-  await press("ArrowDown"); await expectSelected("mode:powershell-history");
+  await press("ArrowDown"); await expectSelected("mode:tool-manager");
   await press("ArrowDown"); await expectSelected(directoryId("%LOCALAPPDATA%"));
   await press("ArrowDown"); await expectSelected(directoryId("known:documents"));
   await press("ArrowDown"); await expectSelected("custom:custom-demo");
@@ -222,7 +225,7 @@ try {
   assert(await evaluate("document.documentElement.scrollWidth <= innerWidth"));
   fs.writeFileSync(path.join(output, "keyboard-narrow.png"), Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).data, "base64"));
   await cdp("Emulation.setDeviceMetricsOverride", { width: 760, height: 560, deviceScaleFactor: 1, mobile: false });
-  await press("ArrowDown"); await expectSelected("mode:powershell-history");
+  await press("ArrowDown"); await expectSelected("mode:tool-manager");
   await press("ArrowUp"); await expectSelected("mode:hbuilderx-cli");
   check("responsive grid keeps cursor selection and resets stale column anchors");
 
@@ -365,7 +368,7 @@ try {
   check("configuration events refresh renamed tool entries");
   await evaluate(`__catalogFailure = true; __emit('devhub:tools-changed');`);
   await wait(`document.querySelector('[role="alert"]')?.textContent.includes('tools.json')`);
-  assert.equal(await evaluate(`document.querySelectorAll('[id^="launcher-mode:"]').length`), 12);
+  assert.equal(await evaluate(`document.querySelectorAll('[id^="launcher-mode:"]').length`), 11);
   assert.equal(await evaluate(`document.querySelectorAll('[id^="launcher-tool:"]').length`), 0);
   check("catalog failures clear stale tools while keeping modes usable");
   await evaluate(`document.querySelector('input[aria-label="搜索功能、工具或目录"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));`);
@@ -446,6 +449,11 @@ try {
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
   await cdp("Page.navigate", { url: `${address}/` });
   await wait(`__listenerCount('devhub:navigate') > 0`);
+  await wait(`document.querySelectorAll('main h2').length === 10`);
+  assert.equal(await evaluate(`document.querySelector('h1').textContent`), "选择工作台模式");
+  assert.equal(await evaluate(`document.body.innerText.includes('CC Switch 工具管理')`), false);
+  fs.writeFileSync(path.join(output, "home.png"), Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).data, "base64"));
+  check("removed workspace bookmarks are ignored and a saved last mode returns to the ten-card home");
   await navigate("settings");
   await wait(`document.querySelector('input[placeholder="Ctrl+Alt+Space"]')`);
   await fill("Ctrl+Alt+K", 'input[placeholder="Ctrl+Alt+Space"]');

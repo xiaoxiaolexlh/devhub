@@ -389,81 +389,6 @@ export interface AiConfigToolFiles {
   files: AiConfigToolFile[];
 }
 
-export interface CliToolInstallation {
-  key: string;
-  path: string;
-  version: string | null;
-  source: string;
-  environment: "windows" | "wsl";
-  wsl_distro: string | null;
-  update_command: string | null;
-  uninstall_command: string | null;
-}
-
-export interface CliToolStatus {
-  id: string;
-  name: string;
-  command: string;
-  homepage: string;
-  latest_version: string | null;
-  latest_error: string | null;
-  install_windows_command: string;
-  install_wsl_command: string;
-  installations: CliToolInstallation[];
-}
-
-export interface CliToolOverview {
-  tools: CliToolStatus[];
-  wsl_distros: string[];
-  wsl_error: string | null;
-  checked_at: string;
-}
-
-export interface CliToolRunResult {
-  task_id: string;
-  tool_id: string;
-  action: string;
-  command: string;
-  error: string | null;
-}
-
-export interface CliToolTaskState {
-  task_id: string;
-  tool_id: string;
-  action: string;
-  command: string;
-  running: boolean;
-  pid: number | null;
-  started_at: string;
-  finished_at: string | null;
-  stdout: string;
-  stderr: string;
-  success: boolean | null;
-  exit_code: number | null;
-  error: string | null;
-}
-
-export interface CliToolStopResult {
-  task_id: string;
-  success: boolean;
-  error: string | null;
-}
-
-export interface CliToolLogEvent {
-  task_id: string;
-  tool_id: string;
-  stream: "stdout" | "stderr" | string;
-  line: string;
-}
-
-export interface CliToolExitEvent {
-  task_id: string;
-  tool_id: string;
-  success: boolean;
-  exit_code: number | null;
-  error: string | null;
-}
-
 export interface NodeService {
   id: string;
   name: string;
@@ -887,30 +812,6 @@ export const tauri = {
   openAiEdgeManager: () => invoke<void>("ai_edge_open_manager"),
   getAiConfigToolFiles: () =>
     invoke<AiConfigToolFiles[]>("get_ai_config_tool_files"),
-  cliToolList: () => invoke<CliToolOverview>("cli_tool_list"),
-  cliToolRun: (
-    toolId: string,
-    action: "install" | "update" | "uninstall",
-    environment: "windows" | "wsl",
-    wslDistro?: string | null,
-    installationKey?: string | null,
-  ) =>
-    invoke<CliToolRunResult>("cli_tool_run", {
-      toolId,
-      action,
-      environment,
-      wslDistro: wslDistro ?? null,
-      installationKey: installationKey ?? null,
-    }),
-  cliToolTaskList: () => invoke<CliToolTaskState[]>("cli_tool_task_list"),
-  cliToolTaskStop: (taskId: string) =>
-    invoke<CliToolStopResult>("cli_tool_task_stop", { taskId }),
-  cliToolTaskClear: (taskId: string) =>
-    invoke<void>("cli_tool_task_clear", { taskId }),
-  onCliToolLog: (handler: (event: CliToolLogEvent) => void) =>
-    listen<CliToolLogEvent>("cli-tool-log", (event) => handler(event.payload)),
-  onCliToolExit: (handler: (event: CliToolExitEvent) => void) =>
-    listen<CliToolExitEvent>("cli-tool-exit", (event) => handler(event.payload)),
   powerShellHistoryList: () =>
     invoke<PowerShellHistoryFile[]>("powershell_history_list"),
   powerShellHistoryRead: (fileId: string) =>

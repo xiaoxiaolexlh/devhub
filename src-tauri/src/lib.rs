@@ -1,4 +1,3 @@
-mod cli_tools;
 mod ai_connections;
 mod ai_edge;
 mod cleaner;
@@ -21,10 +20,6 @@ mod terminal;
 mod tools;
 
 use tauri::Manager;
-
-use cli_tools::{
-    cli_tool_list, cli_tool_run, cli_tool_task_clear, cli_tool_task_list, cli_tool_task_stop,
-};
 
 use cleaner::{
     cleaner_execute_profile, cleaner_export_config, cleaner_import_config, cleaner_load_config,
@@ -208,11 +203,6 @@ pub fn run() {
             directories::directory_open,
             environment::environment_save,
             environment::environment_delete,
-            cli_tool_list,
-            cli_tool_run,
-            cli_tool_task_list,
-            cli_tool_task_stop,
-            cli_tool_task_clear,
         ])
         .setup(move |app| {
             launcher::setup(app.handle(), &s.launcher)?;
