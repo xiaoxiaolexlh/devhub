@@ -13,6 +13,7 @@ mod runtime;
 use runtime::ToolProcessInfo;
 mod install;
 mod launch;
+mod version;
 
 // ===== 内置工具注册表 =====
 
@@ -531,6 +532,7 @@ pub struct ToolListItem {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
+    pub installed_version: String,
     pub has_update: bool,
     pub latest_version: String,
     pub changelog: Vec<String>,
@@ -597,7 +599,7 @@ fn build_item(spec: &ToolSpec, state: &ToolsState) -> ToolListItem {
             String::new()
         },
         installed: st.is_some(),
-        version: st.map(|s| s.version.clone()).unwrap_or_default(),
+        version: st.map(version::installed_version).unwrap_or_default(),
         exe_path: st.map(|s| s.exe_path.clone()).unwrap_or_default(),
         installed_at: st.map(|s| s.installed_at.clone()).unwrap_or_default(),
         last_checked: st.map(|s| s.last_checked.clone()).unwrap_or_default(),
@@ -644,18 +646,28 @@ pub async fn tool_check_updates(tool_id: String) -> Result<UpdateInfo, ToolCheck
     })
     .await
     .map_err(ToolCheckError::State)?;
+    Ok(build_update_info(&state, &tool_id, version, changelog))
+}
+
+fn build_update_info(
+    state: &ToolsState,
+    tool_id: &str,
+    latest_version: String,
+    changelog: Vec<String>,
+) -> UpdateInfo {
     let installed_version = state
         .tools
-        .get(&tool_id)
-        .map(|s| s.version.as_str())
+        .get(tool_id)
+        .map(version::installed_version)
         .unwrap_or_default();
-    let has_update = is_newer(&version, installed_version);
+    let has_update = is_newer(&latest_version, &installed_version);
 
-    Ok(UpdateInfo {
+    UpdateInfo {
+        installed_version,
         has_update,
-        latest_version: version,
+        latest_version,
         changelog,
-    })
+    }
 }
 
 #[tauri::command]
@@ -1851,9 +1863,21 @@ fn version_from_download_name(input: &str) -> Option<String> {
 }
 
 fn parse_version(s: &str) -> Vec<u64> {
-    s.split('.')
-        .filter_map(|p| p.trim().parse::<u64>().ok())
-        .collect()
+    let core = s.trim().trim_start_matches(['v', 'V'])
+        .split(['-', '+']).next().unwrap_or_default();
+    let mut parts = core.split('.').map(str::parse::<u64>)
+        .collect::<Result<Vec<_>, _>>().unwrap_or_default();
+    // Windows 固定版本有四段，发布版本常为两或三段，末尾补零不表示更新。
+    while parts.last() == Some(&0) && parts.len() > 1 {
+        parts.pop();
+    }
+    parts
+}
+
+fn is_prerelease(s: &str) -> bool {
+    let version = s.trim().trim_start_matches(['v', 'V']);
+    let core = version.split('+').next().unwrap_or_default();
+    core.split_once('-').is_some_and(|(_, suffix)| !suffix.is_empty())
 }
 
 fn is_newer(latest: &str, installed: &str) -> bool {
@@ -1865,7 +1889,7 @@ fn is_newer(latest: &str, installed: &str) -> bool {
     if i.is_empty() {
         return true;
     }
-    l > i
+    l > i || (l == i && is_prerelease(installed) && !is_prerelease(latest))
 }
 
 fn now_iso() -> String {
@@ -2045,6 +2069,56 @@ mod tests {
         assert!(!is_newer("", "1.5.4.180"));
         assert!(is_newer("1.4.1.1032", "1.4.1.1030"));
         assert!(!is_newer("1.4.1.1030", "1.4.1.1032"));
+        assert!(!is_newer("0.14.2", "0.14.2.0"));
+        assert!(!is_newer("0.14.2.0", "0.14.2"));
+        assert!(!is_newer("4.34", "4.34.0.0"));
+        assert!(!is_newer("4.34.0.0", "4.34"));
+        assert!(is_newer("0.14.2.1", "0.14.2"));
+        assert!(is_newer("v0.14.3", "0.14.2.0"));
+        assert!(is_newer("0.6.79", "0.6.79-beta.20261209.1"));
+        assert!(!is_newer("0.6.79-beta.20261209.1", "0.6.79"));
+        assert!(!is_newer("1.2.3", "1.2.3+build.42"));
+        assert!(!is_newer("1.2.3+new-build", "1.2.3+old-build"));
+        assert!(!is_newer("1..3", "1.2.3"));
+    }
+
+    #[test]
+    fn update_info_falls_back_to_the_record_for_unreadable_executables() {
+        let mut state = ToolsState::default();
+        state.tools.insert("arke".into(), ToolState {
+            version: "0.12.2".into(),
+            exe_path: "does-not-exist.exe".into(),
+            installed_at: "original install time".into(),
+            last_checked: "original check time".into(),
+        });
+        let info = build_update_info(&state, "arke", "0.14.2".into(), vec!["release notes".into()]);
+        assert_eq!(info.installed_version, "0.12.2");
+        assert!(info.has_update);
+        assert_eq!(info.changelog, vec!["release notes"]);
+        assert_eq!(serde_json::to_value(&info).unwrap()["installedVersion"], "0.12.2");
+        let missing = build_update_info(&state, "argus", "1.0.0".into(), vec![]);
+        assert!(missing.installed_version.is_empty());
+        assert!(missing.has_update);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn list_and_update_check_use_the_same_file_version_without_mutating_the_record() {
+        let spec = find_spec("arke").unwrap();
+        let path = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/kernel32.dll");
+        let mut state = ToolsState::default();
+        state.tools.insert("arke".into(), ToolState {
+            version: "0.12.2".into(),
+            exe_path: path.to_string_lossy().into(),
+            ..ToolState::default()
+        });
+        let before = serde_json::to_value(&state).unwrap();
+        let item = build_item(&spec, &state);
+        assert_ne!(item.version, "0.12.2");
+        let info = build_update_info(&state, "arke", item.version.clone(), vec![]);
+        assert_eq!(item.version, info.installed_version);
+        assert!(!info.has_update);
+        assert_eq!(serde_json::to_value(&state).unwrap(), before);
     }
 
     #[test]

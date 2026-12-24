@@ -661,6 +661,7 @@ export interface ToolListItem {
 }
 
 export interface ToolUpdateInfo {
+  installedVersion: string;
   hasUpdate: boolean;
   latestVersion: string;
   changelog: string[];

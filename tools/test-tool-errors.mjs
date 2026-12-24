@@ -154,11 +154,51 @@ test("download success cannot overwrite a subsequent installation-state error", 
 test("successful checks still merge update metadata and allow installing", async () => {
   const page = pageHandlers({
     toolDownload: async () => ({ id: "argus", installed: true, version: "0.3.4" }),
-    toolCheckUpdates: async () => ({ hasUpdate: false, latestVersion: "0.3.4", changelog: [] }),
+    toolCheckUpdates: async () => ({ installedVersion: "0.3.4", hasUpdate: false, latestVersion: "0.3.4", changelog: [] }),
   }, [{ id: "argus", installed: false }]);
   await page.install("argus", "download");
   assert.equal(page.state.tools[0].latestVersion, "0.3.4");
   assert.deepEqual(page.state.notice, { tone: "success", text: "下载完成" });
+});
+
+test("a check replaces the recorded version and clears a self-update false positive", async () => {
+  const tool = { id: "arke", installed: true, version: "0.12.2", hasUpdate: true, latestVersion: "0.14.2", exePath: "D:/tools/arke.exe" };
+  let newerRelease = false;
+  const page = pageHandlers({
+    toolCheckUpdates: async () => ({
+      installedVersion: "0.14.2", hasUpdate: newerRelease,
+      latestVersion: newerRelease ? "0.14.3" : "0.14.2", changelog: [],
+    }),
+  }, [tool]);
+  await page.checkUpdates("arke");
+  assert.equal(page.state.tools[0].version, "0.14.2");
+  assert.equal(page.state.tools[0].hasUpdate, false);
+  assert.equal(page.state.tools[0].exePath, tool.exePath);
+  assert.equal(page.state.notice, null);
+  newerRelease = true;
+  await page.checkUpdates("arke");
+  assert.equal(page.state.tools[0].version, "0.14.2");
+  assert.equal(page.state.tools[0].hasUpdate, true);
+  assert.equal(page.state.tools[0].latestVersion, "0.14.3");
+});
+
+test("refresh reads local versions again after an application updates itself", async () => {
+  let currentVersion = "0.12.2";
+  const page = pageHandlers({
+    toolList: async () => [{ id: "arke", installed: true, version: currentVersion }],
+    toolCheckUpdates: async () => ({
+      installedVersion: currentVersion, hasUpdate: currentVersion !== "0.14.2",
+      latestVersion: "0.14.2", changelog: [],
+    }),
+  });
+  await page.load();
+  await settled();
+  assert.equal(page.state.tools[0].hasUpdate, true);
+  currentVersion = "0.14.2";
+  await page.load();
+  await settled();
+  assert.equal(page.state.tools[0].version, "0.14.2");
+  assert.equal(page.state.tools[0].hasUpdate, false);
 });
 
 
@@ -172,7 +212,7 @@ test("loading and refreshing keeps manual tools but never checks their versions"
     toolList: async () => tools,
     toolCheckUpdates: async (id) => {
       checks.push(id);
-      return { hasUpdate: false, latestVersion: "1.0", changelog: [] };
+      return { installedVersion: "", hasUpdate: false, latestVersion: "1.0", changelog: [] };
     },
   });
   await page.load();
@@ -238,7 +278,7 @@ test("updating a stopped tool checks its processes without asking to close anyth
   const page = pageHandlers({
     toolRunningProcesses: async (id) => { calls.push(["check", id]); return []; },
     toolUpdate: async (id, close) => { calls.push(["update", id, close]); return { id, installed: true, version: "2" }; },
-    toolCheckUpdates: async () => ({ hasUpdate: false, latestVersion: "2", changelog: [] }),
+    toolCheckUpdates: async () => ({ installedVersion: "2", hasUpdate: false, latestVersion: "2", changelog: [] }),
   }, [{ id: "argus", installed: true, version: "1" }], undefined, async () => { assert.fail("unexpected confirmation"); });
   await page.install("argus", "update");
   assert.deepEqual(calls, [["check", "argus"], ["update", "argus", false]]);
@@ -272,7 +312,7 @@ test("a pending confirmation prevents a duplicate update and only consents after
   const page = pageHandlers({
     toolRunningProcesses: async () => [{ pid: 42 }],
     toolUpdate: async (id, close) => { calls.push(close); return { id, installed: true, version: "2" }; },
-    toolCheckUpdates: async () => ({ hasUpdate: false, latestVersion: "2", changelog: [] }),
+    toolCheckUpdates: async () => ({ installedVersion: "2", hasUpdate: false, latestVersion: "2", changelog: [] }),
   }, [{ id: "argus", installed: true, version: "1" }], undefined, () => pending);
   const install = page.install("argus", "update");
   await settled();
@@ -295,7 +335,7 @@ test("a tool started during download requires confirmation before retrying", asy
       if (!close) throw { kind: "running", message: "工具正在运行", processes: [{ pid: 42 }] };
       return { id, installed: true, version: "2" };
     },
-    toolCheckUpdates: async () => ({ hasUpdate: false, latestVersion: "2", changelog: [] }),
+    toolCheckUpdates: async () => ({ installedVersion: "2", hasUpdate: false, latestVersion: "2", changelog: [] }),
   }, [{ id: "argus", installed: true, version: "1" }], undefined, async () => { confirmations++; return true; });
   await page.install("argus", "update");
   assert.deepEqual(calls, [false, true]);

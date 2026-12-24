@@ -119,8 +119,8 @@ export function ToolManagerPage({ onOpenSettings }: Props) {
         : tools.filter((t) => t.group === id).length;
 
   useEffect(() => {
-    void load();
-  }, []);
+    if (active) void load();
+  }, [active]);
 
   useEffect(() => {
     void tauri.toolIsElevated().then(setIsElevated).catch(() => {});
@@ -302,6 +302,7 @@ export function ToolManagerPage({ onOpenSettings }: Props) {
           tool.id === toolId
             ? {
                 ...tool,
+                version: info.installedVersion,
                 hasUpdate: info.hasUpdate,
                 latestVersion: info.latestVersion,
                 changelog: info.changelog,
